@@ -1,0 +1,7 @@
+node_modules/
+.firebase/
+*.log
+.DS_Store
+# never commit the real schedule or records
+*.xlsx
+*.xlsm

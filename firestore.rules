@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only people on the staff list get in. Office staff manage that list in the app.
+    function email() { return request.auth.token.email.lower(); }
+    function rec() { return get(/databases/$(database)/documents/staff/$(email())).data; }
+    function staff() { return request.auth != null && request.auth.token.email != null
+      && request.auth.token.firebase.sign_in_provider in ['microsoft.com', 'google.com']
+      && exists(/databases/$(database)/documents/staff/$(email())); }
+    function office() { return staff() && rec().role == 'office'; }
+    function same() { return request.resource.data == resource.data; }
+
+    match /staff/{id} {
+      allow get: if request.auth != null && request.auth.token.email != null && id == email();
+      allow read: if office();
+      // Nobody changes their own access, so the last office account can't lock everyone out.
+      allow create, update: if office() && id != email() && request.resource.data.role in ['office', 'field'];
+      allow delete: if office() && id != email();
+    }
+
+    // Set by the office, readable by staff. Nothing can be deleted.
+    match /days/{id} { allow read: if staff(); allow create, update: if office(); }
+    match /sched/{id} { allow read: if staff(); allow create, update: if office(); }
+    match /changes/{id} { allow read: if staff(); allow create, update: if office(); }
+    match /prep/{id} { allow read: if staff(); allow create, update: if office(); }
+    match /setup/{id} { allow read: if staff(); allow create, update: if office(); }
+    match /certs/{id} { allow read: if staff(); allow create, update: if office(); }
+    match /docs/{id} { allow read: if staff(); allow create, update: if office(); }
+    match /tpls/{id} { allow read: if staff(); allow create, update: if office(); }
+    match /review/{id} { allow read: if staff(); allow create, update: if office(); }
+
+    // safety sheets. Once someone has signed, the content is locked: only signatures, attendance and close-out can change.
+    // Changing the content means a new revision, and the signed version stays in hist.
+    match /forms/{id} {
+      function signed() { return resource.data.ready == true && resource.data.sigs.size() > 0; }
+      function keepsSigs() { return request.resource.data.sigs.diff(resource.data.sigs).removedKeys().size() == 0 && request.resource.data.sigs.diff(resource.data.sigs).changedKeys().size() == 0; }
+      allow read: if staff();
+      allow create: if staff();
+      allow update: if staff() && (!signed()
+        || request.resource.data.rev == resource.data.rev + 1
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sigs', 'absent', 'extra', 'close', 'upd']) && keepsSigs()));
+    }
+
+    // Filed records can't be edited. Sending the same one twice after a dropped connection is fine.
+    match /hist/{id} { allow read: if staff(); allow create: if staff(); allow update: if staff() && same(); }
+    match /recs/{id} { allow read: if staff(); allow create: if staff(); allow update: if staff() && same(); }
+    match /acts/{id} { allow read: if staff(); allow create, update: if staff(); }
+    match /acks/{id} { allow read: if staff(); allow create, update: if staff(); }
+
+    // Incident and first aid reports: the person who filed them, and the office.
+    match /inc/{uid} { allow read: if office() || (staff() && request.auth.uid == uid); allow create, update: if staff() && request.auth.uid == uid; }
+
+    // Photos and PDFs. Ids can't be listed, only opened from a record.
+    match /files/{id} { allow get: if staff(); allow create: if staff() && request.resource.data.by == request.auth.uid;
+      match /parts/{n} { allow get: if staff(); allow create: if staff(); allow update: if staff() && same(); } }
+  }
+}
