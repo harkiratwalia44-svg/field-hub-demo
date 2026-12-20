@@ -62,7 +62,18 @@
   let staff = null, people = [], add = {}; document.addEventListener("input", e => { if (/^fh(Em|Pid|Role)$/.test(e.target.id)) add[e.target.id] = e.target.value; }); const row = s => `<div class="it"><div class="tx"><b>${esc((people.find(p => p.id === s.pid) || {}).n || "Not linked to the schedule")}</b><span>${esc(s.id)}</span></div><div class="rt">${s.role === "office" ? "Office" : "Field"}</div>${s.id === me.email ? "" : `<button class="x" data-fhrm="${esc(s.id)}" aria-label="Remove ${esc(s.id)}">&times;</button>`}</div>`;
   const draw = () => { const l = document.getElementById("fhList"); if (l && staff) l.innerHTML = staff.map(row).join(""); ["fhEm", "fhPid", "fhRole"].forEach(k => { const el = document.getElementById(k); if (el && add[k] && el !== document.activeElement) el.value = add[k]; }); };
   window.fhAccount = () => me ? `<div class="sh" style="margin-left:0">Signed in</div><div class="list"><div class="it"><div class="tx"><b>${esc(me.email)}</b><span>${office() ? "Office access" : "Field access"}</span></div><button class="mini" id="fhOut">Sign out</button></div></div>` : "";
-  window.fhStaff = ppl => { if (!office()) return ""; people = ppl; if (!staff) { staff = []; fs.collection("staff").onSnapshot(q => { staff = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.id < b.id ? -1 : 1); draw(); }, () => {}); } setTimeout(draw, 0);
+  const watchStaff = () => { if (!staff && office()) { staff = []; fs.collection("staff").onSnapshot(q => { staff = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.id < b.id ? -1 : 1); draw(); dispatchEvent(new Event("fh-staff")); }, () => {}); } };
+  // Sign-in access for one person on the schedule: the staff page uses this when the office adds or removes someone.
+  window.fhAccess = {
+    of: pid => { watchStaff(); return (staff || []).find(s => s.pid === pid) || null; },
+    async set(pid, em, role) {
+      if (!office()) throw new Error("you need office access"); if (navigator.onLine === false) throw new Error("no connection");
+      const had = (await fs.collection("staff").where("pid", "==", pid).get()).docs.map(d => d.id), clash = role && em !== me.email ? await fs.doc("staff/" + em).get() : null;
+      if (role && em === me.email) throw new Error("that email is your own"); if (clash && clash.exists && clash.data().pid && clash.data().pid !== pid) throw new Error("that email belongs to someone else on the list");
+      if (role) await write(fs.doc("staff/" + em), { pid, role }); for (const id of had) if (id !== me.email && (!role || id !== em)) await fs.doc("staff/" + id).delete();
+    }
+  };
+  window.fhStaff = ppl => { if (!office()) return ""; people = ppl; watchStaff(); setTimeout(draw, 0);
     return `<div class="sh" style="margin-left:0">Who can sign in</div><div class="list" id="fhList"></div><div class="setbox" style="max-width:620px"><b>Add someone</b><span class="fl">Work email</span><input class="fi" id="fhEm" type="email" autocomplete="off"><div class="frow"><div><span class="fl">Name on the schedule</span><select class="fi" id="fhPid"><option value="">Not on the schedule</option>${ppl.map(p => `<option value="${esc(p.id)}">${esc(p.n)}</option>`).join("")}</select></div><div><span class="fl">Access</span><select class="fi" id="fhRole"><option value="field">Field: fill out and sign</option><option value="office">Office: plan and manage</option></select></div></div><div style="height:8px"></div><button class="ghost" id="fhAdd">Add</button> <span id="fhMsg" role="status"></span></div>`; };
   document.addEventListener("click", async e => { const t = e.target.closest("button"); if (!t) return; const say = m => { const s = document.getElementById("fhMsg"); if (s) s.textContent = m; };
     if (t.id === "fhOut") signOut();

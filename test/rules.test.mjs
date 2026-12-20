@@ -34,6 +34,11 @@ await t("the office reads all incidents", yes(getDocs(collection(boss, "inc"))))
 await t("nobody files as someone else", no(setDoc(doc(ben, "inc/ann"), { items: {} })));
 await t("field can't give itself office access", no(setDoc(doc(ann, "staff/ann@x.ca"), { role: "office" })));
 await t("office adds staff", yes(setDoc(doc(boss, "staff/new@x.ca"), { role: "field", pid: "p1" })));
+await t("office adds a person to the roster", yes(setDoc(doc(boss, "roster/p-1"), { k: "p", ref: "1", v: { n: "New" } })));
+await t("field can't change the roster", no(setDoc(doc(ann, "roster/p-1"), { k: "p" })));
+await t("field sees training", yes(getDocs(collection(ann, "train"))));
+await t("field can't book training", no(setDoc(doc(ann, "train/a"), { t: "x" })));
+await t("office removes someone's access", yes(deleteDoc(doc(boss, "staff/new@x.ca"))));
 await t("photos open by id", yes(setDoc(doc(ann, "files/f"), { by: "ann", n: 1 })).then(() => yes(getDoc(doc(ben, "files/f")))));
 await t("photos can't be listed", no(getDocs(collection(ben, "files"))));
 console.log(n + " passed"); await env.cleanup(); process.exit(process.exitCode || 0);

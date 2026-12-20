@@ -28,6 +28,7 @@
       if (d.stop) o.para("Still rated high. Who was called: " + d.stop);
       o.y += 8; o.para("PPE: " + d.ppe.join(", ") + (d.ppeW ? ". Everyone wearing it: " + d.ppeW : ""));
       o.h2("Toolbox talk: " + d.talk.t); o.para(d.talk.p.join(" ")); if (d.talkNotes) o.para("Crew notes: " + d.talkNotes); if (d.office) o.para("From the office: " + d.office); if (d.rev) o.para("Revision " + d.rev + ": " + d.revWhy);
+      if (d.acts && d.acts.length) { o.h2("Corrective actions"); d.acts.forEach(a => o.para(a)); }
       o.h2("Signatures"); o.sigs(d.sigs);
       if (d.close) o.para(`End of day: ${d.close.inc === "No" ? "no incidents" : "incident reported"}, closed by ${d.close.n}.`);
     });
@@ -37,7 +38,7 @@
     const o = kit(), { doc } = o; Object.assign(o, { title: d.title, sub: d.sub, side: "", stamp: d.stamp }); o.head();
     d.rows.forEach(r => { if (r.head) return o.h2(r.head); o.F(0, 10); const a = o.wrap(r.q, 190), b = o.wrap(r.a || "-", 310), h = Math.max(a.length, b.length) * 13 + 10; o.room(h); doc.setDrawColor(...LINE).setLineWidth(.6).line(L, o.y, R, o.y); o.F(0, 10, MUTE).text(a, L, o.y + 15); o.F(r.bad, 10, r.bad ? [190, 50, 35] : INK).text(b, L + 210, o.y + 15); o.y += h; });
     if (d.photos.length) { o.h2("Photos"); d.photos.forEach((p, i) => { const h = Math.min(330, 254 * p.h / p.w), w = h * p.w / p.h; if (i % 2 === 0) o.room(h + 8); doc.addImage(p.src, "JPEG", L + (i % 2) * 270, o.y, w, h); p.y = h; if (i % 2 || i === d.photos.length - 1) o.y += Math.max(h, i % 2 ? d.photos[i - 1].y : 0) + 8; }); }
-    o.h2("Signatures"); o.sigs(d.sigs); if (d.acts.length) { o.h2("Follow-ups"); d.acts.forEach(a => o.para(a)); }
+    o.h2("Signatures"); o.sigs(d.sigs); if (d.acts.length) { o.h2("Corrective actions"); d.acts.forEach(a => o.para(a)); }
     return o.done();
   };
 })();
