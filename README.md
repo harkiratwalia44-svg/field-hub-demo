@@ -18,7 +18,7 @@ It runs on one device with no setup. Changes stay in that browser.
 
 | Page | What it shows | What the office can change |
 |---|---|---|
-| Dashboard | Crews, staff, trucks, equipment and safety sheets for the day, plus what needs attention | |
+| Dashboard | A map of the day's crews, with staff, trucks, equipment, safety sheets and what needs attention | Add a missing job address |
 | Schedule | Board, jobs, time off, grid and week overview | Add jobs, book a crew, truck and gear for a run of days, move or repeat jobs, book time off |
 | Safety | Who has signed, records, corrective actions, documents, forms | Add, assign, check off or reopen corrective actions on any sheet or record |
 | Equipment | Out, available, out of service, use, calibration due | Add, edit, retire, take out of service |
@@ -39,6 +39,17 @@ The schedule is made and kept in the app. No spreadsheet is needed.
 On the board, drag people, gear or a whole job to another truck or day, or repeat a day until a date. **Undo** reverses a whole booking. A job can't be moved once its crew has signed the safety sheet. When two people plan the same day, each one's changes are kept.
 
 **Save a copy (CSV)** on the same page downloads the whole schedule as a list.
+
+## Crew map
+
+Give a job a **Site address** when adding it, on the board, or in Job setup. Type a BC address and pick a match, paste coordinates, or place the pin by hand for a site with no street address. The dashboard then shows a pin with the truck number for every crew that day. Hover, tap or tab to a pin for the job, crew, PM and whether the safety sheet is done.
+
+- Addresses typed in the box are sent to the [BC Address Geocoder](https://www2.gov.bc.ca/gov/content/data/geographic-data-services/location-services/geocoder) to find them. No key is needed for normal use.
+- The map comes from Natural Resources Canada (Open Government Licence - Canada). A still of Metro Vancouver is kept in the app, so the map shows without signal. Zooming in needs a connection.
+
+## Safety sheets
+
+The sheet follows a paper field level hazard assessment: job and emergency details, a grouped hazard checklist, a 4 by 4 rating, tasks and controls, PPE, toolbox talk, signatures and job completion. The office can open it as a full form or save a two-page PDF. Pick **Other** under type of work to type in your own. Hazard wording is sample text in `safety-data.js`.
 
 ## Put it online
 
@@ -75,4 +86,4 @@ Optional, and only needed once. **Data and access** > **Moving from a spreadshee
 - Reminders show inside the app. It doesn't send texts, email or chat messages.
 - Photos and files are limited to 10 MB each, and need a signal to send.
 
-Outside libraries in `vendor/`: jsPDF (MIT), SheetJS (Apache-2.0), Firebase (Apache-2.0). Typeface: Hanken Grotesk (SIL Open Font License).
+Outside libraries in `vendor/`: Leaflet (BSD-2-Clause), jsPDF (MIT), SheetJS (Apache-2.0), Firebase (Apache-2.0). Typeface: Hanken Grotesk (SIL Open Font License).
