@@ -36,6 +36,9 @@ await t("field can't give itself office access", no(setDoc(doc(ann, "staff/ann@x
 await t("office adds staff", yes(setDoc(doc(boss, "staff/new@x.ca"), { role: "field", pid: "p1" })));
 await t("office adds a person to the roster", yes(setDoc(doc(boss, "roster/p-1"), { k: "p", ref: "1", v: { n: "New" } })));
 await t("field can't change the roster", no(setDoc(doc(ann, "roster/p-1"), { k: "p" })));
+await t("office adds a job", yes(setDoc(doc(boss, "jobs/j2601"), { no: "J2601", st: "active" })));
+await t("field sees jobs", yes(getDocs(collection(ann, "jobs"))));
+await t("field can't change a job", no(setDoc(doc(ann, "jobs/j2601"), { st: "done" })));
 await t("field sees training", yes(getDocs(collection(ann, "train"))));
 await t("field can't book training", no(setDoc(doc(ann, "train/a"), { t: "x" })));
 await t("office removes someone's access", yes(deleteDoc(doc(boss, "staff/new@x.ca"))));

@@ -349,6 +349,7 @@ body.desk{padding-left:0}body.desk .rail{position:static;width:auto;flex-directi
 .ub{width:104px;flex:none;font-size:12.500px;color:var(--mute);font-variant-numeric:tabular-nums}.ub i{height:6px;margin-bottom:5px}
 .srow .k2{color:var(--ink)!important;font-size:15px!important}.stc.wdt{width:auto;min-width:112px}.rd{color:light-dark(#c0331f,#ff8f80)!important}.hi{display:inline!important;color:light-dark(#c0331f,#ff8f80)!important;font-size:inherit!important;font-weight:700}
 .ph2{display:flex;justify-content:space-between;gap:8px;align-items:start}.chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:30px}.chk input{width:17px;height:17px;accent-color:var(--tint)}.dside .wk{padding:6px 0;min-height:34px}.dside .wk .rt{width:78px;text-align:left;font-size:13.500px}.av2 button.pc{border:0;min-height:28px}
+.clash{border-left:3px solid light-dark(#c8540c,#ffa26e);padding:2px 0 2px 10px;margin-top:12px;font-size:13.5px}.clash b,.clash span{display:block}.clash span{color:var(--mute)}.send.wide{width:100%;margin-top:12px;justify-content:center}.start{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.start textarea{min-height:200px}@media(max-width:900px){.start{grid-template-columns:1fr}.start textarea{min-height:110px}}.imp{margin-top:22px}.mem+#bkP,.mem+#bkG{margin-top:8px}.bc .jb[draggable]{cursor:grab}
 .tip{position:fixed;z-index:60;pointer-events:none;background:#0c0f11;color:#fff;font-size:13px;font-weight:500;padding:6px 10px;border-radius:6px;max-width:300px;box-shadow:0 0 0 1px rgba(255,255,255,.16)}
 @media(max-width:1320px){.charts{grid-template-columns:1fr 1fr}.charts>:first-child:nth-last-child(3){grid-column:1/-1}}
 @media(max-width:1180px){.lane{grid-template-columns:104px 80px minmax(0,1fr)}.lt2{display:none}.ub{display:none}}
@@ -392,7 +393,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const norm = s => String(s).toLowerCase().replace(/\s+/g, "");
 const clone = o => JSON.parse(JSON.stringify(o));
 const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], DAYL = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"], MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-const OOS = /servic|tire|glass|repair|shop|maint|detail/i;
+const OOS = /\b(servic|tires?\b|glass\b|repair|shop\b|maint|detail)/i;
 const OFF = /^(off|vac|vacation|sick|holiday|stat|away|leave)\b/i;
 const TRAIN = /fall pro|first aid|1st aid|indoc|training|course|seminar/i;
 const FIELDG = /field|student|visitor/i;
@@ -424,12 +425,15 @@ const desk = () => location.hash === "#scheduler";
 
 let SRC2 = "", BM = null, noKeep = false, M = null, D = {}, SRC = "demo", demo = null, shared = null, local = null, DCH = [];
 let db = null, canWrite = null, readOnly = false, cache = {}, idx = {}, editing = null, CH = [];
-const undo = [];
+const undo = []; let UG = 0, ugN = 0;
+// Everything changed inside one batch is undone together
+const batch = fn => { UG = ++ugN; try { fn(); } finally { UG = 0; } };
 
 function setSource(src) {
   const pick = src === "local" && local ? local : src === "shared" && shared ? shared : demo;
   SRC = pick === local ? "local" : pick === shared ? "shared" : "demo";
   S.src = SRC; BM = M = pick.model; D = pick.days; cache = {}; undo.length = 0;
+  demoSeed = {}; demoBase = {}; if (SRC !== "shared") lcSaf = { forms: {}, prep: {}, setup: {}, ...lsGet(SKEY(), {}) };
   index();
   if (!S.date) S.date = today();
   loadSafety();
@@ -450,6 +454,7 @@ function index() {
   // recent jobs, for quick fill in the scheduler
   const jobs = {};
   M.dates.forEach(d => Object.values((D[d] || {}).b || {}).forEach(x => { if (!x.jb && !x.no) return; if (OOS.test((x.cl || "") + " " + (x.jb || ""))) return; const k = (x.no || x.jb).toUpperCase(); jobs[k] = { no: x.no || "", jb: x.jb || "", cl: x.cl || "", pm: x.pm || "" }; }));
+  allOf("jobs").forEach(r => { const k = (r.no || r.jb || "").toUpperCase(); if (!k) return; if (r.st === "done") delete jobs[k]; else jobs[k] = { no: r.no || "", jb: r.jb || "", cl: r.cl || "", pm: r.pm || "" }; });
   idx.jobs = Object.values(jobs).sort((a, b) => (a.no || a.jb).localeCompare(b.no || b.jb));
 }
 const who = i => idx.ini[i] || idx.ini[String(i).toUpperCase()];
@@ -511,10 +516,10 @@ const canEditNow = () => SRC === "shared" ? !!db && canWrite === true && !readOn
 const PKEY = () => "fhd-pending-" + SRC;
 const store = {
   q: {},
-  saveDay(iso, day) {
+  saveDay(iso, day, prev) {
     if (SRC === "shared") {
       if (!db) return;
-      this.q[iso] = (this.q[iso] || Promise.resolve()).then(() => db.doc("days/" + iso).set(day)).catch(err => {
+      this.q[iso] = (this.q[iso] || Promise.resolve()).then(() => { const ref = db.doc("days/" + iso); return ref.change && prev ? ref.change(now => mergeDay(now, prev, day)) : ref.set(day); }).catch(err => {
         toast("Couldn't save: " + (err && (err.code || err.message) || "error"));
         if (err && err.code === "invalid_argument") { readOnly = true; render(); }
       });
@@ -529,6 +534,8 @@ const store = {
     return Promise.resolve();
   }
 };
+// Two people can plan the same day at once: only the trucks, people and gear this person changed are written.
+function mergeDay(now, prev, day) { if (!now) return day; const o = clone(now); ["p", "g", "b"].forEach(s => { const a = prev[s] || {}, b = day[s] || {}; o[s] = o[s] || {}; new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => { if (JSON.stringify(a[k]) === JSON.stringify(b[k])) return; if (k in b) o[s][k] = b[k]; else delete o[s][k]; }); }); return o; }
 function blankDay() { return { p: {}, g: {}, b: {} }; }
 function ensureBlock(day, bid) { return day.b[bid] || (day.b[bid] = { eq: [], ld: [], cr: [], nt: [] }); }
 function applyDay(iso, fn, silent) {
@@ -538,15 +545,16 @@ function applyDay(iso, fn, silent) {
   const prev = clone(D[iso] || blankDay());
   const day = clone(prev); day.p = day.p || {}; day.g = day.g || {}; day.b = day.b || {};
   if (fn(day) === false) return false;
-  undo.push({ iso, prev }); if (undo.length > 50) undo.shift();
+  undo.push({ iso, prev, g: UG || ++ugN }); if (undo.length > 600) undo.shift();
   D[iso] = day; cache = {};
-  store.saveDay(iso, day);
+  store.saveDay(iso, day, prev);
   if (!silent) render();
   return true;
 }
 function undoLast() {
   const u = undo.pop(); if (!u) return toast("Nothing to undo");
-  D[u.iso] = u.prev; cache = {}; store.saveDay(u.iso, u.prev); render(); toast("Undone: " + label(u.iso));
+  const l = [u]; while (undo.length && undo[undo.length - 1].g === u.g) l.push(undo.pop());
+  l.forEach(z => { const now = D[z.iso]; D[z.iso] = z.prev; store.saveDay(z.iso, z.prev, now); }); cache = {}; index(); render(); toast("Undone: " + (l.length > 1 ? l.length + " days" : label(u.iso)));
 }
 
 // ---------- notifications ----------
@@ -771,10 +779,8 @@ function renderNotes() {
 }
 function renderSettings() {
   let h = title("Settings", "Schedule data and office tools") + (window.fhAccount ? window.fhAccount() : "");
-  h += `<div class="sh">Showing</div><div class="list">${[...(db ? [["shared", "Live schedule", "Shared with everyone", !!shared]] : []), ["local", "My file", local ? local.model.source.name : "Load an Excel file below", !!local], ["demo", "Demo data", "Everything in it is invented", true]].map(([k, a, b, ok]) => `<button class="it" data-src="${k}" ${ok ? "" : "disabled"}><div class="tx"><b>${a}</b><span>${esc(b)}</span></div>${SRC === k ? '<span style="color:var(--tint);font-weight:700">&#10003;</span>' : ""}</button>`).join("")}</div>`;
+  h += `<div class="sh">Showing</div><div class="list">${[...(db ? [["shared", "Live schedule", "Shared with everyone", !!shared]] : []), ["local", "My schedule", local ? "Saved in this browser only" : "Start one from the office dashboard", !!local], ["demo", "Demo data", "Everything in it is invented", true]].map(([k, a, b, ok]) => `<button class="it" data-src="${k}" ${ok ? "" : "disabled"}><div class="tx"><b>${a}</b><span>${esc(b)}</span></div>${SRC === k ? '<span style="color:var(--tint);font-weight:700">&#10003;</span>' : ""}</button>`).join("")}</div>`;
   h += `<div class="sh">Office and project managers</div><div class="list"><a class="it chev" href="#scheduler" style="color:inherit;text-decoration:none"><div class="ico" style="background:var(--tint)">&#9638;</div><div class="tx"><b>Open the office dashboard</b><span>Safety sheets, schedule board, people and gear</span></div></a></div>`;
-  h += `<div class="sh">Load the office Excel file</div><div class="list"><div class="it"><div class="tx"><span>Pick your schedule workbook (.xlsx) to view it on this device. The file is read here and never uploaded.</span><input type="file" id="file" accept=".xlsx,.xlsm" style="margin-top:10px;max-width:100%"><span id="fileMsg" style="margin-top:6px"></span></div></div></div>
-    <div style="display:grid;gap:10px;margin-top:12px"><button class="btn plain" id="useLocal">View my file on this device</button>${local ? '<button class="btn plain" id="forget" style="color:var(--red)">Forget my file</button>' : ""}</div>`;
   return h;
 }
 
@@ -1095,7 +1101,7 @@ document.addEventListener("click", async e => {
   const ed = fn => { editForm(id, fn); render(); };
   if ("sheet" in ds) { S.sid = ds.sheet; S.fid = S.did = ""; S.step = 0; S.tab = "safety"; render(); scrollTo(0, 0); }
   else if ("sdesk" in ds) { S.sd = ds.sdesk; if (S.stab === "acts" && S.sd) S.stab = findRec(S.sd) ? "log" : "day"; if (S.stab === "day" && S.sd && findSheet(S.sd)) S.date = S.sd.slice(0, 10); render(); const p = $(".dside"); if (p) p.scrollTop = 0; }
-  else if (ds.rail) { const [t0, k0] = ds.rail.split(":"); S.dtab = t0; S.gi = S.ti = S.pi = S.ce = S.ri = ""; TD = null; if (k0) S.stab = k0; S.sd = ""; render(); const dm = $(".dmain"); if (dm) dm.scrollTop = 0; else scrollTo(0, 0); }
+  else if (ds.rail) { const [t0, k0] = ds.rail.split(":"); S.dtab = t0; S.gi = S.ti = S.pi = S.ce = S.ri = S.ji = ""; S.q = ""; BK = null; TD = null; if (k0) S.stab = k0; S.sd = ""; render(); const dm = $(".dmain"); if (dm) dm.scrollTop = 0; else scrollTo(0, 0); }
   else if (ds.stab) { S.stab = ds.stab; S.sd = ""; render(); }
   else if (ds.sf) { S.sf = S.sf === ds.sf ? "" : ds.sf; render(); }
   else if (ds.sjob) { S.sj = ds.sjob; render(); }
@@ -1150,8 +1156,8 @@ document.addEventListener("change", e => {
 const SUBFROM = addDays(today(), -60);
 async function loadOlder(from) { if (SRC !== "shared" || !db || from >= SUBFROM) return; try { const q = await db.collection("forms").where("d", ">=", from).where("d", "<", SUBFROM).limit(1000).get(); q.docs.forEach(d => oldForms[d.id] = d.data()); const q2 = await db.collection("recs").where("d", ">=", from).limit(1000).get(); q2.docs.forEach(d => (shSaf.recs = shSaf.recs || {})[d.id] = d.data()); render(); } catch (e) { toast("Couldn't load older sheets"); } }
 function watchSafety() {
-  const sub = (c, q) => q.onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); shSaf[c] = o; if (SRC === "shared") { if (c === "roster" && BM) index(); softRender(); } }, () => {});
-  sub("forms", db.collection("forms").where("d", ">=", SUBFROM)); sub("prep", db.collection("prep")); ["setup", "acts", "certs", "docs", "acks", "tpls", "review", "roster", "train"].forEach(c => c === "setup" ? sub(c, db.collection(c)) : sub(c, db.collection(c)));
+  const sub = (c, q) => q.onSnapshot(s => { const o = {}; s.docs.forEach(d => o[d.id] = d.data()); shSaf[c] = o; if (SRC === "shared") { if ((c === "roster" || c === "jobs") && BM) index(); softRender(); } }, () => {});
+  sub("forms", db.collection("forms").where("d", ">=", SUBFROM)); sub("prep", db.collection("prep")); ["setup", "acts", "certs", "docs", "acks", "tpls", "review", "roster", "train", "jobs"].forEach(c => c === "setup" ? sub(c, db.collection(c)) : sub(c, db.collection(c)));
   sub("recs", db.collection("recs").where("d", ">=", SUBFROM));
   if (canWrite) sub("inc", db.collection("inc")); else if (acct) db.doc("inc/" + acct).onSnapshot(s => { shSaf.inc = s.exists ? { [acct]: s.data() } : {}; if (SRC === "shared") softRender(); }, () => {});
   flush();
@@ -1195,7 +1201,9 @@ function buildDemoSeed() {
   const late = needs(t)[0], ti = ["Crew lead", "Survey technician", "Scan technician", "Drone pilot"], mk = { "Total stations": "Robotic total station", "GNSS receivers": "GNSS rover", "Laser scanners": "Terrestrial scanner", Drones: "Mapping drone", "Digital levels": "Digital level" };
   const roster = Object.fromEntries([...BM.gear.map((g, i) => ["g-" + g.id, { k: "g", ref: g.id, v: { mk: mk[g.c] || "", sn: "S" + (48210 + i * 137), cal: addDays(t, i === 3 ? -9 : i === 11 ? 12 : i === 18 ? 24 : 60 + i * 11 % 260) } }]), ...BM.blocks.filter(b => b.k === "truck").map((b, i) => ["b-" + b.id, { k: "b", ref: b.id, v: { svc: addDays(t, i === 5 ? -4 : i === 8 ? 16 : 45 + i * 17) } }]), ...BM.people.map((p, i) => ["p-" + p.id, { k: "p", ref: p.id, v: { ti: FIELDG.test(p.g) ? i < 13 ? ti[0] : ti[1 + i % 3] : p.g === "PMs" ? "Project manager" : "Office", em: p.n.toLowerCase().replace(/ /g, ".") + "@example.com", acc: FIELDG.test(p.g) ? "field" : "office" } }])]);
   const train = { tr1: { t: "First aid renewal", d: addDays(t, 23), prov: "Northgate Training", cert: "First aid", yrs: 3, who: [ppl[1], ppl[9], ppl[17]].map(p => p.id) }, tr2: { t: "Fall protection", d: addDays(t, 30), prov: "Northgate Training", cert: "Fall protection", yrs: 3, who: [ppl[2], ppl[7]].map(p => p.id) }, tr0: { t: "Winter driving", d: addDays(t, -18), prov: "In house", cert: "", yrs: 0, who: ppl.slice(0, 9).map(p => p.id), done: Object.fromEntries(ppl.slice(0, 9).map((p, i) => [p.id, i !== 6])), closed: addDays(t, -18) } };
-  demoSeed = { setup, roster, train, recs: { r1: R("truck", -3, ppl[0], ans), r2: R("hazard", -4, ppl[3], { f0: addDays(t, -4), f1: "West stairs at the site office", f2: "Ice on the stairs from a leaking downspout.", f4: "No", f5: "Salted it and told the site contact.", f6: "No" }, { no: "J2601", jb: "Cedar Yard scan" }), r3: R("meeting", -10, ppl[5], { f0: addDays(t, -10), f1: ppl[5].n, f2: "Winter driving, working alone check-ins.", f4: "Put chains in every truck." }) },
+  const J = (no, jb, cl, pm, need, a, b, o) => [slug(no), { no, jb, cl, pm, st: "active", need, from: addDays(t, a), to: addDays(t, b), note: "", ...o }];
+  const jobs2 = Object.fromEntries([J("J2661", "Heron Creek topo", "Northline Power", "PG", 4, 3, 24), J("J2664", "Station Road control", "Cascade Rail", "WM", 2, 8, 30), J("J2667", "Larch Hill drone flight", "Summit Energy", "VA", 1, 10, 45, { note: "Wait for the snow to clear" }), J("J2670", "North Pier monitoring", "Harbour Authority", "OT", 6, 20, 80, { st: "hold", note: "Waiting on the purchase order" })]);
+  demoSeed = { jobs: jobs2, setup, roster, train, recs: { r1: R("truck", -3, ppl[0], ans), r2: R("hazard", -4, ppl[3], { f0: addDays(t, -4), f1: "West stairs at the site office", f2: "Ice on the stairs from a leaking downspout.", f4: "No", f5: "Salted it and told the site contact.", f6: "No" }, { no: "J2601", jb: "Cedar Yard scan" }), r3: R("meeting", -10, ppl[5], { f0: addDays(t, -10), f1: ppl[5].n, f2: "Winter driving, working alone check-ins.", f4: "Put chains in every truck." }) },
     inc: { demo: { items: { i1: R("incident", -6, ppl[7], { f1: "Property damage", f2: addDays(t, -6), f3: "10:40", f4: "Westbank Builders", f5: "Staging area", f6: "Tripod was knocked over by a reversing cart. No one was near it.", f9: ppl[7].n, f12: "None needed", f13: "No", f15: "Moved the setup and coned it off.", f16: "PM, right after", f17: "No" }, { no: "J2628", jb: "Quarry Access volumes" }) } } },
     acts: { a1: { t: "Truck inspection: Lights, signals and beacon - right rear beacon bulb is out", due: addDays(t, 2), who: ppl[0].id, src: "r1", at: addDays(t, -3) }, a2: { t: "Hazard: get the leaking downspout fixed", due: addDays(t, -1), who: "", src: "r2", at: addDays(t, -4) }, a3: { t: "Add wheel chocks to the truck kit", due: addDays(t, -2), who: ppl[2].id, src: "", at: addDays(t, -9), done: addDays(t, -3) + "T18:00:00.000Z", doneBy: ppl[2].n, how: "Bought two sets." }, a4: { t: "Move the parking spot off the access road", hz: late && (late.f ? late.f.rows[0].h : ""), pri: "high", due: addDays(t, 1), who: late ? late.crew[0].pid : "", src: late ? late.id : "", at: t }, a5: { t: "Replace the expired burn gel in two kits", due: addDays(t, -6), who: ppl[4].id, src: "", at: addDays(t, -12), done: addDays(t, -7) + "T18:00:00.000Z", doneBy: ppl[4].n, how: "Restocked.", ok: { by: "Elise Yates", at: addDays(t, -6) } } },
     certs: Object.fromEntries(ppl.flatMap((p, i) => [i !== 17 && ["c" + i + "a", { pid: p.id, c: "First aid", exp: addDays(t, i === 1 ? -12 : i === 9 ? -30 : i === 4 ? 25 : 200 + i * 40) }], i % 9 !== 5 && ["c" + i + "h", { pid: p.id, c: "Hazardous materials", exp: addDays(t, 120 + i * 21) }], i % 5 !== 2 && ["c" + i + "f", { pid: p.id, c: "Fall protection", exp: addDays(t, i === 6 ? 40 : 160 + i * 35) }], i % 6 === 0 && ["c" + i + "b", { pid: p.id, c: "Drone pilot certificate", exp: addDays(t, 300 + i * 30) }]].filter(Boolean))),
@@ -1298,7 +1306,7 @@ function renderCerts() {
 function certSide() {
   const c = S.ce ? allOf("certs").find(q => q.id === S.ce) : null, ed = canEditNow() ? "" : "disabled";
   return `<h2>${c ? "Edit certification" : "Add a certification"}</h2><p class="sub">Don't enter licence or card numbers.</p><span class="fl">Person</span><select class="fi" id="ceP" ${ed}>${peopleOpts(c && c.pid)}</select><span class="fl">Certification</span><input class="fi" id="ceC" list="certL" value="${esc(c ? c.c : "")}" ${ed}><datalist id="certL">${FM.CERTS.map(q => `<option value="${esc(q)}">`).join("")}</datalist><span class="fl">Expires (blank if never)</span><input type="date" class="fi" id="ceE" value="${esc(c && c.exp || "")}" ${ed}>
-    <div class="acts"><button class="ghost" id="ceSave" ${ed}>${c ? "Save" : "Add"}</button>${c ? `<button class="ghost" id="ceDel" style="color:var(--red)" ${ed}>Remove</button>` : ""}</div>${c ? `<button class="lnk" data-cedit="" style="margin-top:12px">Add a new one instead</button>` : `<div class="setbox"><b>Bring over a list from Excel</b><p class="sub" style="margin:4px 0">Paste three columns: name, certification, expiry (YYYY-MM-DD).</p><textarea class="fi" id="ceI" ${ed}></textarea><div style="height:8px"></div><button class="ghost" id="ceImp" ${ed}>Add list</button></div>`}`;
+    <div class="acts"><button class="ghost" id="ceSave" ${ed}>${c ? "Save" : "Add"}</button>${c ? `<button class="ghost" id="ceDel" style="color:var(--red)" ${ed}>Remove</button>` : ""}</div>${c ? `<button class="lnk" data-cedit="" style="margin-top:12px">Add a new one instead</button>` : `<div class="setbox"><b>Paste in a list</b><p class="sub" style="margin:4px 0">Paste three columns: name, certification, expiry (YYYY-MM-DD).</p><textarea class="fi" id="ceI" ${ed}></textarea><div style="height:8px"></div><button class="ghost" id="ceImp" ${ed}>Add list</button></div>`}`;
 }
 function renderDocs() {
   const d = allOf("docs").sort((a, b) => a.t.localeCompare(b.t)), wait = d.reduce((n, q) => n + docAud(q).filter(p => !docAcks(q)[p.id]).length, 0);
@@ -1382,7 +1390,7 @@ const ICONS = {"home":"<path d=\"M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5
 function renderDnav() {
   const wk = monday(S.date), recs = pendingRecords(), n = recs.reduce((a, r) => a + r.items.length, 0), ed = canEditNow();
   const pms = visiblePeople().filter(p => /pm|calc|ops|geo/i.test(p.g));
-  const act = S.dtab === "safety" ? "safety:day" : ["people", "grid", "overview"].includes(S.dtab) ? "board:" : S.dtab + ":", cnt = Object.fromEntries(desks()), ic = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
+  const act = S.dtab === "safety" ? "safety:day" : ["jobs", "people", "grid", "overview"].includes(S.dtab) ? "board:" : S.dtab + ":", cnt = Object.fromEntries(desks()), ic = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
   const left = needs(sToday()).filter(q => q.st !== "done" && q.st !== "skip").length, go = (t, k, l, n) => `<button data-rail="${t}:${k}" ${act === t + ":" + k ? 'aria-current="page"' : ""}>${ic(k || t)}<span>${l}</span>${n ? `<em>${n}</em>` : ""}</button>`;
   const rs = $("#rail").scrollLeft; $("#rail").innerHTML = `<a class="brand" href="#welcome"><svg class="mk" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 29 27H3z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="16" cy="19.5" r="2.6" fill="currentColor"/></svg><span>Field Hub</span></a><nav aria-label="Main">${go("home", "", "Dashboard")}${go("board", "", "Schedule")}${go("safety", "day", "Safety", left + (cnt.acts || 0))}${go("gear", "", "Equipment")}${go("trucks", "", "Trucks")}${go("staff", "", "Staff")}${go("certs", "", "Certifications", cnt.certs)}${go("training", "", "Training")}</nav><div class="rfoot">${go("data", "", "Data and access")}<a href="#">${ic("phone")}<span>Open crew app</span></a></div>`; $("#rail").scrollLeft = rs;
   $("#dnav").innerHTML = `<div class="dweek"><button id="prev" aria-label="Previous week">&#8249;</button><b>${esc(label(wk).slice(4))} to ${esc(label(addDays(wk, 6)).slice(4))}</b><button id="next" aria-label="Next week">&#8250;</button><button id="todayBtn">Today</button></div>
@@ -1391,7 +1399,7 @@ function renderDnav() {
     <button class="ghost" id="undo" ${undo.length ? "" : "disabled"} title="Undo (Ctrl+Z)">Undo</button>
     ${n ? `<button class="send" id="send" ${ed ? "" : "disabled"}>Send updates<em>${n}</em></button>` : ""}`;
   const bn = $("#dbanner");
-  const msg = SRC === "demo" ? "Demo with invented jobs and people. Today is " + longLabel(sToday()) + ". Changes stay in this browser." : SRC === "local" ? "Editing your copy of the Excel file on this device. It doesn't change the office file." : !ed ? "View only: you need office access to change the live schedule and safety setup." : "";
+  const msg = SRC === "demo" ? "Demo with invented jobs and people. Today is " + longLabel(sToday()) + ". Changes stay in this browser." : SRC === "local" ? "Your schedule, saved in this browser only." : !ed ? "View only: you need office access to change the live schedule and safety setup." : "";
   bn.hidden = !msg; bn.textContent = msg;
 }
 function cellCard(r, iso, c) {
@@ -1399,7 +1407,7 @@ function cellCard(r, iso, c) {
   const bad = r.crew.some(w => w.p && c.P[w.p.id].tb.length > 1) || (x.eq || []).some(e => { const g = gearOf(c, e); return g && g.st === "dup" && !(x.nt || []).some(t => /duplicate ok/i.test(t)); });
   const cls = "bc" + (sel ? " on" : "") + (r.st === "oos" ? " oos" : "") + (r.st === "free" ? " emp" : "") + (bad ? " bad" : "");
   const inner = r.st === "free" ? "+ Assign" : `
-    <span class="jb">${esc(r.st === "oos" ? (x.jb || "Out of service") : [x.no, x.jb].filter(Boolean).join(" · ") || "Job")}</span>
+    <span class="jb" ${r.st === "busy" ? `draggable="true" data-drag="j|${iso}|${r.b.id}"` : ""}>${esc(r.st === "oos" ? (x.jb || "Out of service") : [x.no, x.jb].filter(Boolean).join(" · ") || "Job")}</span>
     ${x.cl && r.st !== "oos" ? `<span class="cl">${esc(x.cl)}${x.pm ? " · PM " + esc(pmName(x.pm)) : ""}</span>` : ""}
     ${r.crew.length ? `<span class="mc">${r.crew.map(w => `<span class="pc${w.role === "lead" ? " ld" : ""}" draggable="true" data-drag="p|${w.p ? w.p.id : ""}|${r.b.id}" title="${esc(w.p ? w.p.n : w.i)}">${esc(w.p ? short(w.p.n) : w.i)}</span>`).join("")}</span>` : ""}
     ${(x.eq || []).length ? `<span class="mc">${x.eq.map(e => { const g = gearOf(c, e); return `<span class="gc${g && g.st === "dup" ? " bad" : ""}" draggable="true" data-drag="g|${esc(g ? g.g.id : e)}|${r.b.id}">${esc(e)}</span>`; }).join("")}</span>` : ""}
@@ -1408,8 +1416,8 @@ function cellCard(r, iso, c) {
 }
 function renderBoard() {
   const cols = weekCols(), t = today();
-  let h = `<div class="row" style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><b class="h1">Crews and trucks</b><span style="color:var(--mute);font-size:13.5px">Click a cell to edit. Drag people and gear from the panel, or between cells.</span><span class="dsp" style="flex:1"></span><label style="font-size:13.5px"><input type="checkbox" id="wk5" ${S.wk5 ? "checked" : ""}> Weekdays only</label></div>`;
-  h += `<div class="board" style="grid-template-columns:104px repeat(${cols.length},minmax(124px,1fr))"><div class="bh"></div>${cols.map(d => `<button class="bh${d === t ? " today" : ""}${d === S.date ? " sel" : ""}" data-date="${d}" style="border:0;text-align:left">${esc(label(d))} · ${compute(d).crews} crews</button>`).join("")}`;
+  let h = `<div class="row" style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><b class="h1">Crews and trucks</b><span style="color:var(--mute);font-size:13.5px">Click a cell, or drag people, gear and jobs.</span><span class="dsp" style="flex:1"></span><label style="font-size:13.5px"><input type="checkbox" id="wk5" ${S.wk5 ? "checked" : ""}> Weekdays only</label><button class="send" data-go="jobs::" ${canEditNow() ? "" : "disabled"}>Book a job</button></div>`;
+  h += `<div class="board" style="grid-template-columns:104px repeat(${cols.length},minmax(124px,1fr))"><div class="bh"></div>${cols.map(d => `<button class="bh${d === t ? " today" : ""}${d === S.date ? " sel" : ""}" data-date="${d}" style="border:0;text-align:left">${esc(label(d))} · ${compute(d).crews} ${compute(d).crews === 1 ? "crew" : "crews"}</button>`).join("")}`;
   crewBlocks().forEach(b => {
     h += `<div class="bt">${esc(tshort(b))}<small>${esc(tname(b) === tshort(b) ? (b.tag || "") : tname(b).replace(/\s*\([^)]*\)\s*/, " ").trim())}</small></div>`;
     cols.forEach(d => { const c = compute(d), r = c.T.find(z => z.b === b); h += cellCard(r, d, c); });
@@ -1443,7 +1451,7 @@ function editorPanel(bid, iso) {
   const pms = visiblePeople().filter(p => /pm/i.test(p.g));
   const pmVal = x.pm || "";
   return `<div style="display:flex;justify-content:space-between;align-items:start;gap:8px"><div><h2>${esc(tname(b))}</h2><p class="sub">${esc(longLabel(iso))}${r.st === "oos" ? " · out of service" : ""}</p></div><button class="x" id="closeEd" aria-label="Close">&times;</button></div>
-    <span class="fl">Pick a recent job</span><select class="fi" id="pickJob" ${dis}><option value="">Fill from a recent job...</option>${idx.jobs.map((j, i) => `<option value="${i}">${esc([j.no, j.jb, j.cl].filter(Boolean).join(" · "))}</option>`).join("")}</select>
+    <span class="fl">Job</span><select class="fi" id="pickJob" ${dis}><option value="">Pick from the jobs list...</option><option value="new">+ Add a new job</option>${idx.jobs.map((j, i) => `<option value="${i}">${esc([j.no, j.jb, j.cl].filter(Boolean).join(" · "))}</option>`).join("")}</select>
     <div class="frow"><div><span class="fl">Job #</span><input class="fi" data-f="no" value="${esc(x.no || "")}" ${dis}></div><div><span class="fl">Client</span><input class="fi" data-f="cl" value="${esc(x.cl || "")}" ${dis}></div></div>
     <span class="fl">Job name</span><input class="fi" data-f="jb" value="${esc(x.jb || "")}" ${dis}>
     <span class="fl">Project manager</span><select class="fi" id="pmSel" ${dis}><option value="">None</option>${pms.map(p => `<option value="${esc(p.i)}"${norm(pmVal) === norm(p.i) ? " selected" : ""}>${esc(p.n)}</option>`).join("")}${pmVal && !pms.some(p => norm(p.i) === norm(pmVal)) ? `<option value="${esc(pmVal)}" selected>${esc(pmName(pmVal))}</option>` : ""}</select>
@@ -1454,11 +1462,12 @@ function editorPanel(bid, iso) {
     ${(x.eq || []).map(e => { const g = gearOf(c, e); return `<div class="mem"><b>${esc(e)}</b>${g && g.st === "dup" ? tag("dup", "Double-booked") : `<span style="color:var(--mute);font-size:12.5px">${esc(g ? g.g.c : "")}</span>`}<button class="x" data-rmg="${esc(e)}" aria-label="Remove ${esc(e)}" ${dis}>&times;</button></div>`; }).join("") || '<p class="sub" style="margin:4px 0">No equipment</p>'}
     <select class="fi" id="addG" style="margin-top:6px" ${dis}><option value="">+ Add equipment...</option>${gOpts}</select>
     <span class="fl">Notes for the crew</span><textarea class="fi" id="noteF" placeholder="Start time, site contact, what to bring..." ${dis}>${esc((x.nt || []).join("\n"))}</textarea>
-    <div class="acts"><button class="ghost" id="copyNext" ${dis}>Copy to next workday</button><button class="ghost" id="copyWeek" ${dis}>Copy to rest of week</button><button class="ghost" id="oosBtn" ${dis}>${r.st === "oos" ? "Back in service" : "Out of service"}</button><button class="ghost" id="clearCell" style="color:var(--red)" ${dis}>Clear day</button></div>`;
+    <div class="acts"><button class="ghost" id="copyNext" ${dis}>Copy to next workday</button><button class="ghost" id="copyWeek" ${dis}>Copy to rest of week</button><button class="ghost" id="oosBtn" ${dis}>${r.st === "oos" ? "Back in service" : "Out of service"}</button><button class="ghost" id="clearCell" style="color:var(--red)" ${dis}>Clear day</button></div>
+    ${r.st === "busy" ? `<div class="frow" style="align-items:end"><div>${inF("repTo", "Repeat on workdays until", addDays(monday(iso), 11), { type: "date", dis })}</div><button class="ghost" id="repGo" ${dis}>Repeat</button></div><span class="fl">Move to another truck</span><select class="fi" id="mvT" ${dis}><option value="">Pick a truck...</option>${crewBlocks().filter(z => z.id !== bid).map(z => { const q = c.T.find(w => w.b === z); return `<option value="${z.id}" ${q.st === "oos" ? "disabled" : ""}>${esc(tname(z))}${q.st === "busy" ? " (swaps with " + esc(q.x.jb || q.x.no || "its job") + ")" : q.st === "oos" ? " (service)" : ""}</option>`; }).join("")}</select>` : ""}`;
 }
 function renderPeople() {
   const cols = weekCols(), t = today();
-  let h = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><b class="h1">Time off</b><span style="color:var(--mute);font-size:13.5px">Click a day to mark someone off, in the office or on training. Field days come from the board.</span></div>`;
+  let h = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><b class="h1">Time off</b><span style="color:var(--mute);font-size:13.5px">Click a day to change it, or book a range on the right. Field days come from the board.</span></div>`;
   h += `<div class="gridwrap"><table class="g"><thead><tr><th class="n">Name</th>${cols.map(d => `<th class="${d === t ? "today" : ""}">${esc(label(d))}</th>`).join("")}</tr></thead><tbody>`;
   let g = null;
   visiblePeople().forEach(p => {
@@ -1495,30 +1504,33 @@ function renderOverview() {
 }
 function renderData() {
   let h = `<b class="h1">Data and access</b>` + (window.fhAccount ? window.fhAccount() : "") + (window.fhStaff ? window.fhStaff(visiblePeople()) : "");
-  h += `<div class="sh" style="margin-left:0">Now showing</div><div class="list">${[...(db ? [["shared", "Live schedule", "Shared with everyone in the app", !!shared]] : []), ["local", "My file", local ? local.model.source.name : "Load an Excel file below", !!local], ["demo", "Demo data", "Everything in it is invented", true]].map(([k, a, b, ok]) => `<button class="it" data-src="${k}" ${ok ? "" : "disabled"}><div class="tx"><b>${a}</b><span>${esc(b)}</span></div>${SRC === k ? '<span style="color:var(--tint);font-weight:700">&#10003;</span>' : ""}</button>`).join("")}</div>`;
-  h += `<div class="sh" style="margin-left:0">Load the office Excel file</div><div class="list"><div class="it"><div class="tx"><span>Pick your schedule workbook (.xlsx). The app reads its Field Schedule sheet from 30 days back to 6 months ahead. The file is read in this browser and never uploaded.</span><input type="file" id="file" accept=".xlsx,.xlsm" style="margin-top:10px;max-width:100%"><span id="fileMsg" style="margin-top:6px"></span></div></div></div>
-    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap"><button class="ghost" id="useLocal">Use my file in this browser</button>${db ? `<button class="ghost" id="useShared" ${canWrite !== false ? "" : "disabled"} style="color:var(--orange)">Replace the live schedule</button>` : ""}${db && !shared && canWrite !== false ? '<button class="ghost" id="startShared">Start the live schedule from demo data</button>' : ""}${local ? '<button class="ghost" id="forget" style="color:var(--red)">Forget my file</button>' : ""}${SRC === "demo" ? '<button class="ghost" id="resetDemo">Reset demo changes</button>' : ""}</div>`;
+  h += `<div class="sh" style="margin-left:0">Now showing</div><div class="list">${[...(db ? [["shared", "Live schedule", "Shared with everyone in the app", !!shared]] : []), ["local", "My schedule", local ? "Saved in this browser only" : "Start a blank one below", !!local], ["demo", "Demo data", "Everything in it is invented", true]].map(([k, a, b, ok]) => `<button class="it" data-src="${k}" ${ok ? "" : "disabled"}><div class="tx"><b>${a}</b><span>${esc(b)}</span></div>${SRC === k ? '<span style="color:var(--tint);font-weight:700">&#10003;</span>' : ""}</button>`).join("")}</div>`;
+  const lw = db && !shared && canWrite !== false;
+  h += `<div class="sh" style="margin-left:0">Your schedule</div><div class="list"><div class="it"><div class="tx"><b>The schedule is made and kept in this app</b><span>Add jobs, staff, trucks and equipment on their own pages, then book them. ${db ? "Everyone signed in sees a change as soon as it's saved." : "On the live version, everyone signed in sees a change as soon as it's saved."}</span></div></div></div>
+    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">${lw ? '<button class="send" id="newLive">Start the live schedule</button><button class="ghost" id="startShared">Fill it with demo data instead</button>' : ""}<button class="ghost" id="newLocal">Start a blank schedule in this browser</button><button class="ghost" id="schedCsv">Save a copy (CSV)</button>${SRC === "demo" ? '<button class="ghost" id="resetDemo">Reset demo changes</button>' : ""}${local ? '<button class="ghost" id="forget" style="color:var(--red)">Delete my schedule</button>' : ""}</div>
+    <details class="mx imp" ${parsed ? "open" : ""}><summary>Moving from a spreadsheet? Bring it over once</summary><p class="sub">Picks up the dates, staff, trucks, gear and jobs from a Field Schedule workbook (.xlsx), from 30 days back to 6 months ahead. After that you plan in the app and don't need the file again. It's read in this browser and never uploaded.</p><input type="file" id="file" aria-label="Schedule workbook" accept=".xlsx,.xlsm" style="max-width:100%"><span id="fileMsg" class="sub" style="display:block;margin-top:6px"></span><div style="display:flex;gap:10px;margin-top:10px;flex-wrap:wrap"><button class="ghost" id="useLocal">Use it in this browser</button>${db ? `<button class="ghost" id="useShared" ${canWrite !== false ? "" : "disabled"} style="color:var(--orange)">Replace the live schedule with it</button>` : ""}</div></details>`;
   h += `<div class="sh" style="margin-left:0">Who can do what</div><div class="list">${[["Field crews", "Field: see the schedule, fill out and sign safety sheets. They can't change the schedule."], ["Office staff and PMs", "Office: plan on the board, add and remove staff, trucks and equipment, book training, and manage corrective actions"], ["Incident and first aid reports", "Only the office and the person who filed one"]].map(([a, b]) => `<div class="it"><div class="tx"><b>${a}</b><span>${b}</span></div></div>`).join("")}</div>`;
   return h;
 }
 function renderDesk() {
   renderDnav();
   const wrapCls = "dwrap" + ($("#dbanner").hidden ? "" : " hasbanner");
+  if (S.dtab === "board" && needsStart()) return `<div class="dmain">${subnav("schedule")}${renderStart()}</div>`;
   if (S.dtab === "board") {
     const side = S.sel && idx.dates.has(S.sel.iso) && M.blocks.some(b => b.id === S.sel.bid) ? editorPanel(S.sel.bid, S.sel.iso) + `<div style="height:22px"></div>` + availPanel(S.sel.iso) : availPanel(S.date);
     return `<div class="${wrapCls}"><div class="dmain">${subnav("schedule")}${renderBoard()}</div><aside class="dside">${side}</aside></div>`;
   }
   if (S.dtab === "safety") return renderSafetyShell(wrapCls);
-  const pg = { home: [renderHome, homeSide], gear: [renderGear, gearSide], trucks: [renderTrucks, truckSide], staff: [renderStaff, staffSide], certs: [renderCerts, certSide], training: [renderTraining, trainSide] }[S.dtab];
+  const pg = { home: [renderHome, homeSide], gear: [renderGear, gearSide], trucks: [renderTrucks, truckSide], staff: [renderStaff, staffSide], certs: [renderCerts, certSide], training: [renderTraining, trainSide], jobs: [() => subnav("schedule") + renderJobs(), jobSide], people: [() => subnav("schedule") + renderPeople(), offSide] }[S.dtab];
   if (pg) return `<div class="${wrapCls}"><div class="dmain">${pg[0]()}</div><aside class="dside">${pg[1]()}</aside></div>`;
-  const body = S.dtab === "people" ? renderPeople() : S.dtab === "grid" ? renderOffice() : S.dtab === "overview" ? renderOverview() : renderData();
+  const body = S.dtab === "grid" ? renderOffice() : S.dtab === "overview" ? renderOverview() : renderData();
   return `<div class="dmain" style="max-width:1400px">${S.dtab === "data" ? "" : subnav("schedule")}${body}</div>`;
 }
 
 // =====================================================================
 // COMPANY DASHBOARD: home page, equipment, trucks, staff, certifications and training
 // roster/ holds what the office adds or changes about people, trucks and gear. It sits on top of the schedule file,
-// so loading a newer Excel file doesn't wipe it.
+// so bringing over a spreadsheet doesn't wipe it.
 // =====================================================================
 const rkey = (k, ref) => k + "-" + String(ref).replace(/[^\w-]/g, c => "_" + c.charCodeAt(0));
 const saveRoster = (k, ref, v) => { const old = safGet("roster", rkey(k, ref)); safPut("roster", rkey(k, ref), "set", { k, ref, v: { ...((old || {}).v || {}), ...v } }); index(); };
@@ -1527,12 +1539,12 @@ function overlay(m) {
   const on = (list, k) => {
     const by = {}; r.filter(x => x.k === k).forEach(x => by[x.ref] = x.v);
     const out = list.map(o => by[o.id] ? { ...o, ...by[o.id], id: o.id } : o), have = new Set(list.map(o => o.id));
-    r.filter(x => x.k === k && !have.has(x.ref)).forEach(x => { const n = { h: false, ...x.v, id: x.ref }, f = k === "p" ? "g" : k === "g" ? "c" : "k"; let at = -1; out.forEach((o, i) => { if (o[f] === n[f]) at = i; }); at < 0 ? out.push(n) : out.splice(at + 1, 0, n); });
+    r.filter(x => x.k === k && !have.has(x.ref) && x.v[k === "p" ? "i" : k === "b" ? "n" : "c"]).forEach(x => { const n = { h: false, ...x.v, id: x.ref }, f = k === "p" ? "g" : k === "g" ? "c" : "k"; let at = -1; out.forEach((o, i) => { if (o[f] === n[f]) at = i; }); at < 0 ? out.push(n) : out.splice(at + 1, 0, n); });
     return out;
   };
   return { ...m, people: on(m.people, "p"), gear: on(m.gear, "g"), blocks: on(m.blocks, "b") };
 }
-// A new Excel file numbers people and trucks from scratch. Match them by name so tickets, sheets and history stay with the right person.
+// A spreadsheet numbers people and trucks from scratch. Match them by name so tickets, sheets and history stay with the right person.
 function keepIds(m, old) {
   const low = s => String(s).toLowerCase().replace(/\s+/g, " ").trim(), added = new Set(allOf("roster").filter(r => !BM || !(r.k === "p" ? BM.people : r.k === "b" ? BM.blocks : []).some(o => o.id === r.ref)).map(r => r.ref));
   const fix = (list, was, p) => { const by = {}, map = {}, used = new Set(was.map(o => o.id)); was.forEach(o => by[low(o.n)] = by[low(o.n)] || o); const taken = new Set(); list.forEach(o => { const w = by[low(o.n)]; let id = w && !taken.has(w.id) ? w.id : ""; if (!id) { do id = p + uid6(); while (used.has(id)); } taken.add(id); map[o.id] = id; }); return { map, gone: was.filter(o => !taken.has(o.id) && !added.has(o.id)) }; };
@@ -1542,7 +1554,7 @@ function keepIds(m, old) {
 }
 
 // ---------- shared pieces ----------
-const SUBS = { schedule: [["board:", "Board"], ["people:", "Time off"], ["grid:", "Grid"], ["overview:", "Week overview"]], safety: [["safety:day", "Today"], ["safety:log", "Records"], ["safety:acts", "Corrective actions"], ["safety:docs", "Documents"], ["safety:forms", "Forms"], ["safety:setup", "Job setup"]] };
+const SUBS = { schedule: [["board:", "Board"], ["jobs:", "Jobs"], ["people:", "Time off"], ["grid:", "Grid"], ["overview:", "Week overview"]], safety: [["safety:day", "Today"], ["safety:log", "Records"], ["safety:acts", "Corrective actions"], ["safety:docs", "Documents"], ["safety:forms", "Forms"], ["safety:setup", "Job setup"]] };
 const subnav = g => { const act = S.dtab + ":" + (S.dtab === "safety" ? S.stab || "day" : ""), n = Object.fromEntries(desks()), c = { "safety:log": n.log, "safety:acts": n.acts }; return `<nav class="subs" aria-label="${g}">${SUBS[g].map(([k, l]) => `<button data-rail="${k}" ${k === act ? 'aria-current="page"' : ""}>${l}${c[k] ? `<em>${c[k]}</em>` : ""}</button>`).join("")}</nav>`; };
 // One metric: value, label, detail, where a click goes, tone
 const mets = list => `<div class="mets">${list.map(([v, l, s, go, tone]) => `<${go ? `button data-go="${esc(go)}"` : "div"} class="met ${tone || ""}"><b>${v}</b><span>${esc(l)}</span>${s ? `<small>${esc(s)}</small>` : ""}</${go ? "button" : "div"}>`).join("")}</div>`;
@@ -1577,6 +1589,7 @@ function issues(iso) {
   allOf("certs").filter(q => on.has(q.pid) && q.exp && q.exp < iso).forEach(q => o.push([`${personN(q.pid)}: ${q.c} expired`, `${dateL(q.exp)}. On a crew this day.`, "Expired", "dup", "certs::" + q.id]));
   c.C.filter(x => !x.ok).forEach(x => o.push([x.msg, x.det || "", "Conflict", "dup", "board:"]));
   openActs().filter(actLate).forEach(a => o.push([a.t, `Was due ${dateL(a.due)}, ${a.who ? personN(a.who) : "nobody assigned"}`, "Overdue", "dup", "safety:acts"]));
+  const jb = jobList().filter(j => j.todo); if (jb.length) o.push([`${jb.length} ${jb.length === 1 ? "job needs" : "jobs need"} booking`, jb.slice(0, 3).map(j => j.jb || j.no).join(", ") + (jb.length > 3 ? "..." : ""), "To book", "oos", "jobs::"]);
   vGear().filter(g => dueSt(g.cal) === "bad").forEach(g => o.push([`${g.id} calibration is overdue`, `Was due ${dateL(g.cal)}`, "Overdue", "dup", "gear::" + g.id]));
   vTrucks().filter(b => dueSt(b.svc) === "bad").forEach(b => o.push([`${tname(b)} service is overdue`, `Was due ${dateL(b.svc)}`, "Overdue", "dup", "trucks::" + b.id]));
   return o;
@@ -1635,6 +1648,178 @@ function gearSide() {
     <div class="acts"><button class="ghost" id="gSave" ${ed}>${g ? "Save" : "Add"}</button>${g ? `<button class="ghost" id="gDel" style="color:var(--red)" ${ed}>Retire</button>` : ""}</div>${g ? outForm("g", g.id, ed) : ""}`;
 }
 
+// =====================================================================
+// JOBS AND BOOKING: the schedule is made here. jobs/ holds one entry per job, keyed like setup/ and the safety sheets.
+// Jobs typed straight onto the board show up in the list too.
+// =====================================================================
+const JST = { active: "Active", hold: "On hold", done: "Finished" };
+const hasJob = x => !!x && !!(x.no || x.jb) && !OOS.test((x.cl || "") + " " + (x.jb || ""));
+const signedOn = (iso, bid) => { const x = ((D[iso] || {}).b || {})[bid], f = x && safGet("forms", sheetId(iso, bid, x)); return !!f && Object.keys(f.sigs || {}).length > 0; };
+const daysWord = n => n + (n === 1 ? " day" : " days");
+function jobList() {
+  const t = sToday(), o = {}, get = (k, x) => o[k] = o[k] || { k, no: x.no || "", jb: x.jb || "", cl: x.cl || "", pm: x.pm || "", st: "", at: [] };
+  M.dates.forEach(d => Object.entries((D[d] || {}).b || {}).forEach(([bid, x]) => { if (!hasJob(x)) return; const b = M.blocks.find(z => z.id === bid); if (!b || b.k !== "truck" && b.k !== "other") return; const j = get(jobKey(x), x); j.at.push({ d, bid, x }); ["jb", "cl", "pm"].forEach(f => { if (x[f]) j[f] = x[f]; }); }));
+  allOf("jobs").forEach(r => Object.assign(get(r.id, r), { no: r.no || "", jb: r.jb || "", cl: r.cl || "", pm: r.pm || "", st: r.st, from: r.from || "", to: r.to || "", need: +r.need || 0, note: r.note || "", rec: true }));
+  return Object.values(o).map(j => { const ds = [...new Set(j.at.map(a => a.d))]; j.n = ds.length; j.next = ds.find(d => d >= t) || ""; j.up = ds.filter(d => d >= t).length; j.last = ds[ds.length - 1] || ""; if (!j.st) j.st = j.up || j.last >= addDays(t, -14) ? "active" : "done"; j.left = Math.max(0, (j.need || 0) - j.n); j.todo = j.st === "active" && (j.need ? j.left > 0 : j.rec && !j.n); return j; })
+    .sort((a, b) => b.todo - a.todo || (a.next || "9") .localeCompare(b.next || "9") || (a.no || a.jb).localeCompare(b.no || b.jb));
+}
+// Back to back days on the same truck with the same crew, as one line. Weekends don't break a run.
+function spans(at) {
+  const by = {}; at.forEach(a => (by[a.bid] = by[a.bid] || []).push(a)); const out = [];
+  Object.entries(by).forEach(([bid, l]) => l.forEach(a => { const p = out[out.length - 1], who2 = [...(a.x.ld || []), ...(a.x.cr || [])].join(); let nx = p && addDays(p.b, 1); while (nx && nx < a.d && !isWeekday(nx)) nx = addDays(nx, 1); if (p && p.bid === bid && nx === a.d && p.who === who2) { p.b = a.d; p.ds.push(a.d); } else out.push({ bid, a: a.d, b: a.d, ds: [a.d], who: who2, x: a.x }); }));
+  return out.sort((p, q) => p.a < q.a ? -1 : 1);
+}
+const rangeL = (a, b) => a === b ? label(a) : label(a) + " to " + label(b);
+function renderJobs() {
+  const all = jobList(), is = k => all.filter(j => k === "todo" ? j.todo : j.st === k), ed = canEditNow() ? "" : "disabled", wk = monday(sToday()), thisWk = all.filter(j => j.at.some(a => a.d >= wk && a.d <= addDays(wk, 6))).length, toBook = is("todo").reduce((n, j) => n + j.left, 0);
+  if (S.jf == null) S.jf = "active"; const q = (S.q || "").toLowerCase(), show = (S.jf === "all" ? all : is(S.jf || "active")).filter(j => !q || [j.no, j.jb, j.cl, pmName(j.pm)].join(" ").toLowerCase().includes(q));
+  return `<div class="shead"><div><h1>Jobs</h1><p>Add a job once, then book its crew, truck and gear for as many days as it needs.</p></div><button class="send" data-go="jobs::new" ${ed}>Add a job</button></div>
+    ${mets([[is("active").length, "Active jobs"], [thisWk, "On the board this week"], [is("todo").length, "Need booking", toBook ? daysWord(toBook) + " to book" : "", "", is("todo").length ? "warn" : ""], [is("hold").length, "On hold"]])}
+    <div class="lhead">${pills("jf", [["active", "Active", is("active").length], ["todo", "Need booking", is("todo").length], ["hold", "On hold", is("hold").length], ["done", "Finished", is("done").length], ["all", "All", all.length]])}<input class="fi" id="q" type="search" placeholder="Find a job, client or PM" aria-label="Find a job" value="${esc(S.q || "")}" style="max-width:260px"></div>
+    <div class="list">${show.map(j => `<button class="it srow${S.ji === j.k ? " on" : ""}" data-go="jobs::${esc(j.k)}"><div class="tx"><b>${esc(jobLine(j))}</b><span>${esc([j.cl, j.pm && "PM " + pmName(j.pm)].filter(Boolean).join(", "))}</span></div><div class="tx"><span class="k2">${j.next ? (j.next === sToday() ? "On today" : "Next " + esc(label(j.next))) : j.st === "active" ? "Nothing booked ahead" : ""}</span><span>${j.need ? `${j.n} of ${daysWord(j.need)} booked` : j.n ? daysWord(j.n) + " booked" : ""}</span></div><div class="stc wdt">${j.todo ? tag("oos", "Needs booking") : j.st === "active" ? "" : tag("free", JST[j.st])}</div></button>`).join("") || `<p class="empty">${all.length ? "No jobs match." : "No jobs yet. Add the first one to start booking."}</p>`}</div>`;
+}
+let BK = null;
+const bkNew = j => { const from = [sToday(), j.from || "", j.last ? addDays(j.last, 1) : ""].sort().pop(); let a = from; while (!isWeekday(a)) a = addDays(a, 1); return { k: j.k, a, b: addDays(a, Math.max(0, 5 - dOf(a).getDay())), we: false, bid: "", who: [], eq: [], nt: "" }; };
+const bkDays = () => BK.a && BK.b && BK.a <= BK.b ? spanDays(BK.a, BK.b).filter(d => BK.we || isWeekday(d)) : [];
+const pWhy = (d, pid, bid) => { const o = compute(d).P[pid]; return !o ? "not on the list" : o.st === "off" ? "off" : o.st === "away" ? o.text.toLowerCase() : (o.tb.find(z => z.b.id !== bid) || 0).b ? "on " + tshort(o.tb.find(z => z.b.id !== bid).b) : ""; };
+const gWhy = (d, gid, bid) => { const z = compute(d).G[gid]; return !z ? "not on the list" : z.st === "oos" ? "out of service" : z.use.some(r => r.b.id !== bid) ? "on " + tshort(z.use.find(r => r.b.id !== bid).b) : ""; };
+const tWhy = (d, bid, k) => { const r = compute(d).T.find(z => z.b.id === bid); return !r || r.st === "free" ? "" : r.st === "oos" ? "out of service" : jobKey(r.x) !== k ? "on " + (r.x.jb || r.x.no || "another job") : ""; };
+function bkClash(j) {
+  const days = bkDays(), by = {}, add = (n, why, d) => { const k = n + "|" + why; (by[k] = by[k] || []).push(d); }, noT = days.filter(d => { const w = BK.bid && tWhy(d, BK.bid, j.k); if (w) add(tname(M.blocks.find(b => b.id === BK.bid)), w, d); return w; });
+  const ok = days.filter(d => !noT.includes(d)); ok.forEach(d => { BK.who.forEach(i => { const w = pWhy(d, i, BK.bid); if (w) add(idx.pid[i].n, w, d); }); BK.eq.forEach(g => { const w = gWhy(d, g, BK.bid); if (w) add(g, w, d); }); });
+  return { days, ok, list: Object.entries(by).map(([k, ds]) => { const [n, why] = k.split("|"); return `${n} is ${why} ${ds.length > 3 ? "on " + daysWord(ds.length) : ds.map(label).join(", ")}`; }) };
+}
+function bookBox(j, ed) {
+  if (!BK || BK.k !== j.k) BK = bkNew(j); const cl = bkClash(j), days = cl.days, N = days.length, free = (f, l) => { const n = days.filter(d => !f(d)).length; return !N || n === N ? "" : n ? ` (free ${n} of ${N} days)` : " (not free)"; };
+  const opt = (v, n, s, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""} ${/not free/.test(s) ? "disabled" : ""}>${esc(n + s)}</option>`, rank = s => !s ? 0 : /not free/.test(s) ? 2 : 1, sorted = l => l.sort((a, b) => rank(a[2]) - rank(b[2]) || a[1].localeCompare(b[1], undefined, { numeric: true }));
+  const ppl = sorted(visiblePeople().filter(p => !BK.who.includes(p.id)).map(p => [p.id, p.n, free(d => pWhy(d, p.id, BK.bid))])), cats = {}; vGear().filter(g => !BK.eq.includes(g.id)).forEach(g => (cats[g.c] = cats[g.c] || []).push([g.id, g.id, free(d => gWhy(d, g.id, BK.bid))]));
+  const last = j.at[j.at.length - 1], groups = [...new Set(ppl.map(p => idx.pid[p[0]].g))].sort((a, b) => FIELDG.test(b) - FIELDG.test(a));
+  return `<div class="setbox" id="bkBox"><b>Book days</b>${j.left ? `<p class="sub" style="margin:2px 0 0">${daysWord(j.left)} still to book</p>` : ""}
+    <div class="frow"><div>${inF("bkA", "From", BK.a, { type: "date", dis: ed })}</div><div>${inF("bkB", "To", BK.b, { type: "date", dis: ed })}</div></div>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="bkW" ${BK.we ? "checked" : ""} ${ed}> Include weekends</label>
+    <span class="fl">Truck</span><select class="fi" id="bkT" ${ed}><option value="">Pick a truck...</option>${crewBlocks().map(b => opt(b.id, tname(b), free(d => tWhy(d, b.id, j.k)), b.id === BK.bid)).join("")}</select>
+    <span class="fl">Crew (the star is the lead)</span>${BK.who.map((i, n) => `<div class="mem"><button class="star${n ? "" : " on"}" data-bklead="${i}" aria-label="Make ${esc(idx.pid[i].n)} the lead" ${ed}>&#9733;</button><b>${esc(idx.pid[i].n)}</b><span></span><button class="x" data-bkout="${i}" aria-label="Remove ${esc(idx.pid[i].n)}" ${ed}>&times;</button></div>`).join("")}
+    <select class="fi" id="bkP" aria-label="Add a person" ${ed}><option value="">+ Add person...</option>${groups.map(g => `<optgroup label="${esc(g || "Staff")}">${ppl.filter(p => idx.pid[p[0]].g === g).map(p => opt(...p)).join("")}</optgroup>`).join("")}</select>
+    <span class="fl">Equipment</span>${BK.eq.map(g => `<div class="mem"><b>${esc(g)}</b><span></span><button class="x" data-bkgout="${esc(g)}" aria-label="Remove ${esc(g)}" ${ed}>&times;</button></div>`).join("")}
+    <select class="fi" id="bkG" aria-label="Add equipment" ${ed}><option value="">+ Add equipment...</option>${Object.entries(cats).map(([k, l]) => `<optgroup label="${esc(k)}">${sorted(l).map(p => opt(...p)).join("")}</optgroup>`).join("")}</select>
+    ${last && !BK.who.length && !BK.eq.length && !BK.bid ? `<button class="lnk" id="bkSame" style="margin-top:8px" ${ed}>Use the same crew, truck and gear as ${esc(label(last.d))}</button>` : ""}
+    <span class="fl">Notes for the crew</span><input class="fi" id="bkN" value="${esc(BK.nt)}" placeholder="Start time, site contact, what to bring..." ${ed}>
+    ${cl.list.length ? `<div class="clash" role="status"><b>These will be left out</b>${cl.list.slice(0, 6).map(s => `<span>${esc(s)}</span>`).join("")}${cl.list.length > 6 ? `<span>and ${cl.list.length - 6} more</span>` : ""}</div>` : ""}
+    <button class="send wide" id="bkGo" ${ed || (BK.bid && cl.ok.length ? "" : "disabled")}>${!BK.bid ? "Pick a truck to book" : cl.ok.length ? "Book " + daysWord(cl.ok.length) : N ? "The truck isn't free" : "No days in that range"}</button></div>`;
+}
+function jobSide() {
+  const ed = canEditNow() ? "" : "disabled", nw = S.ji === "new", j = !nw && S.ji && jobList().find(z => z.k === S.ji), t = sToday();
+  if (!j && !nw) { const td = jobList().filter(z => z.todo); return `<h2>Need booking</h2><p class="sub">Active jobs with days still to put on the board.</p><div class="list">${td.map(z => `<button class="it" data-go="jobs::${esc(z.k)}"><div class="tx"><b>${esc(jobLine(z))}</b><span>${z.left ? daysWord(z.left) + " to book" : "Nothing booked yet"}${z.to ? ", due " + esc(dateL(z.to)) : ""}</span></div></button>`).join("") || '<p class="empty" style="padding-left:0">Every active job is booked.</p>'}</div>`; }
+  const st = j && safGet("setup", j.k) || {}, up = j ? spans(j.at.filter(a => a.d >= t)) : [], past = j ? new Set(j.at.filter(a => a.d < t).map(a => a.d)).size : 0, pms = visiblePeople().filter(p => /pm/i.test(p.g));
+  const pmO = [["", "None"], ...pms.map(p => [p.i, p.n]), ...(j && j.pm && !pms.some(p => p.i === j.pm) ? [[j.pm, pmName(j.pm)]] : [])];
+  return `<div class="ph2"><div><h2>${j ? esc(jobLine(j)) : "Add a job"}</h2><p class="sub">${j ? esc([j.cl, j.pm && "PM " + pmName(j.pm)].filter(Boolean).join(", ")) : "Book its days as soon as it's added."}</p></div><button class="x" data-go="jobs::" aria-label="Close">&times;</button></div>
+    ${j ? `<div class="list">${up.map(s => `<div class="it"><div class="tx"><b>${esc(rangeL(s.a, s.b))}</b><span>${esc([tshort(M.blocks.find(b => b.id === s.bid)), s.who.split(",").filter(Boolean).map(nameOf).join(", ") || "No crew yet"].join(": "))}</span></div><button class="mini" data-jday="${s.bid}|${s.a}">Open</button><button class="x" data-jrm="${s.bid}|${s.ds.join(",")}" aria-label="Take ${esc(rangeL(s.a, s.b))} off the board" ${ed}>&times;</button></div>`).join("") || '<p class="empty" style="padding-left:0">Nothing booked ahead.</p>'}</div>${past ? `<p class="sub">${daysWord(past)} already worked.</p>` : ""}${j.st === "active" ? bookBox(j, ed) : `<p class="sub">This job is ${j.st === "hold" ? "on hold" : "finished"}. Set it back to active to book days.</p>`}<h2 class="sp">Job details</h2>` : ""}
+    <div data-keep="j:${esc(S.ji)}"><div class="frow"><div>${inF("jNo", "Job number", j && j.no, { dis: ed })}</div><div>${inF("jSt", "Status", j ? j.st : "active", { opts: Object.entries(JST), dis: ed })}</div></div>${inF("jJb", "Job name", j && j.jb, { dis: ed })}${inF("jCl", "Client", j && j.cl, { list: "jCls", dis: ed })}<datalist id="jCls">${[...new Set(idx.jobs.map(q => q.cl).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join("")}</datalist>${inF("jPm", "Project manager", j ? j.pm : "", { opts: pmO, dis: ed })}
+    <div class="frow"><div>${inF("jFr", "Can start", j && j.from, { type: "date", dis: ed })}</div><div>${inF("jTo", "Due by", j && j.to, { type: "date", dis: ed })}</div></div>${inF("jNe", "Field days needed", j && j.need ? String(j.need) : "", { type: "number", dis: ed })}
+    ${inF("jLo", "Site location", st.loc, { dis: ed })}${inF("jHo", "Closest hospital", st.hosp, { dis: ed })}${inF("jCo", "Site contact", st.contact, { dis: ed })}${inF("jOt", "Office notes", j && j.note, { dis: ed })}</div>
+    <p class="sub" style="margin-top:8px">The location, hospital and contact go on every safety sheet for this job.</p>
+    <div class="acts"><button class="ghost" id="jSave" ${ed}>${j ? "Save details" : "Add job"}</button></div>`;
+}
+// Takes someone off every crew that day. The next person becomes lead if they were leading.
+function offCrews(day, p) { Object.values(day.b).forEach(x => { const l = (x.ld || []).some(i => norm(i) === norm(p.i)); x.ld = pull(x.ld, p.i); x.cr = pull(x.cr, p.i); if (l && !x.ld.length && x.cr.length) x.ld = [x.cr.shift()]; }); }
+// Takes a job off a truck for the day, with any job name typed beside its people and gear. Time off, training and service notes stay.
+const AWAY = v => OFF.test(v) || TRAIN.test(v) || /^office/i.test(v);
+function tidy(day, x) { [...(x.ld || []), ...(x.cr || [])].forEach(i => { const p = who(i); if (p && day.p[p.id] && !AWAY(day.p[p.id])) delete day.p[p.id]; }); (x.eq || []).forEach(e => { const g = M.gear.find(q => norm(q.id) === norm(e)); if (g && day.g[g.id] && !OOS.test(day.g[g.id])) delete day.g[g.id]; }); }
+function clearBlk(day, bid) { if (day.b[bid]) tidy(day, day.b[bid]); delete day.b[bid]; }
+const JF = { OFF: "Time off", Office: "Office", Training: "Training" };
+function offSide() {
+  const ed = canEditNow() ? "" : "disabled", t = sToday(), runs = [];
+  visiblePeople().forEach(p => { let r = null; Object.keys(D).filter(d => d >= t).sort().forEach(d => { let v = ((D[d] || {}).p || {})[p.id]; if (!v || !AWAY(v)) { if (isWeekday(d)) r = null; return; } let nx = r && addDays(r.b, 1); while (nx && nx < d && !isWeekday(nx)) nx = addDays(nx, 1); if (r && r.v === v && nx === d) { r.b = d; r.ds.push(d); } else { r = { p, v, a: d, b: d, ds: [d] }; runs.push(r); } }); });
+  const by = {}; runs.forEach(r => { const k = [r.a, r.b, r.v].join(); (by[k] = by[k] || { ...r, who: [] }).who.push(r.p); }); const l = Object.values(by).sort((a, b) => a.a < b.a ? -1 : 1), lim = S.offAll ? l.length : 12;
+  return `<h2>Book time away</h2><div data-keep="off">${inF("oP", "Who", "", { opts: [["", "Pick someone..."], ["*", "Everyone (holiday or shutdown)"], ...visiblePeople().slice().sort((a, b) => a.n.localeCompare(b.n)).map(p => [p.id, p.n])], dis: ed })}${inF("oT", "Type", "OFF", { opts: Object.entries(JF), dis: ed })}<div class="frow"><div>${inF("oA", "First day", S.date, { type: "date", dis: ed })}</div><div>${inF("oB", "Last day", S.date, { type: "date", dis: ed })}</div></div></div><div class="acts"><button class="ghost" id="oGo" ${ed}>Add</button></div>
+    <h2 class="sp">Coming up</h2><div class="list">${l.slice(0, lim).map(r => `<div class="it"><div class="tx"><b>${esc(r.who.length > 4 ? r.who.length + " people" : r.who.map(p => p.n).join(", "))}</b><span>${esc(rangeL(r.a, r.b))}, ${esc((OFF.test(r.v) ? "Time off" : r.v).toLowerCase())}</span></div><button class="x" data-orm="${r.who.map(p => p.id).join()}|${r.ds.join()}" aria-label="Remove" ${ed}>&times;</button></div>`).join("") || '<p class="empty" style="padding-left:0">Nothing booked.</p>'}</div>${l.length > lim ? `<button class="lnk" data-pf="offAll|1">Show all ${l.length}</button>` : ""}`;
+}
+// Copies a booking to another day, leaving out anyone or anything that isn't free then.
+function fitCell(src, d, bid, skipped) {
+  const c = compute(d), x = clone(src), no = n => skipped.push(n + " " + label(d)); x.ld = []; x.cr = []; x.eq = [];
+  [...(src.ld || []).map(i => [i, "ld"]), ...(src.cr || []).map(i => [i, "cr"])].forEach(([i, f]) => { const p = who(i), o = p && c.P[p.id]; if (o && (o.st === "off" || o.tb.some(z => z.b.id !== bid))) return no(p.n); x[f].push(i); });
+  (src.eq || []).forEach(e => { const z = gearOf(c, e); if (z && (z.st === "oos" || z.use.some(r => r.b.id !== bid))) return no(e); x.eq.push(e); });
+  if (!x.ld.length && x.cr.length) x.ld = [x.cr.shift()]; return x;
+}
+function moveCell(a, to) {
+  if (a.iso === to.iso && a.bid === to.bid) return; const src = ((D[a.iso] || {}).b || {})[a.bid], r = compute(to.iso).T.find(z => z.b.id === to.bid); if (!src || !r) return;
+  if (signedOn(a.iso, a.bid) || signedOn(to.iso, to.bid)) return toast("That crew has already signed its safety sheet, so the job stays where it is");
+  if (r.st === "oos") return toast(tname(r.b) + " is out of service that day");
+  if (r.st === "busy" && a.iso !== to.iso) return toast(`${tname(r.b)} already has a job on ${label(to.iso)}. Move that one first.`);
+  const skipped = [], other = r.x && clone(r.x);
+  if (a.iso === to.iso) applyDay(a.iso, day => { const x = day.b[a.bid]; tidy(day, x); if (r.st === "busy") tidy(day, other); if (r.st === "busy") day.b[a.bid] = other; else delete day.b[a.bid]; day.b[to.bid] = x; }, true);
+  else batch(() => { const x = fitCell(src, to.iso, to.bid, skipped); applyDay(to.iso, day => { day.b[to.bid] = x; }, true); applyDay(a.iso, day => clearBlk(day, a.bid), true); });
+  S.sel = { ...to }; S.date = to.iso; render(); toast((r.st === "busy" ? `Swapped with ${tshort(r.b)}` : `Moved to ${tshort(r.b)}, ${label(to.iso)}`) + (skipped.length ? ". Left out (busy or off): " + skipped.join(", ") : ""));
+}
+const iniFor = (n, used) => { const w = n.split(" "), base = initials(n); let i = base, k = 1; if (used.has(i)) i = (w[0].slice(0, 2) + (w[1] || "")[0]).toUpperCase().replace("UNDEFINED", ""); while (used.has(i) || !i) i = base + ++k; used.add(i); return i; };
+// First run: no spreadsheet needed, just type or paste the lists.
+const needsStart = () => !visiblePeople().length || !vTrucks().length;
+function renderStart() {
+  const ed = canEditNow() ? "" : "disabled", box = (id, l, ph, n) => `<div><span class="fl">${l}${n ? ` (${n} so far)` : ""}</span><textarea class="fi" id="${id}" rows="8" placeholder="${ph}" ${ed}></textarea></div>`;
+  return `<div class="shead"><div><h1>Set up your schedule</h1><p>Type or paste one per line. You can add, change or remove anything later on its own page.</p></div></div>
+    <div class="start" data-keep="start">${box("stP", "Staff", "Alex Morgan&#10;Sam Reyes, PM&#10;Jo Lind, Office", visiblePeople().length)}${box("stT", "Trucks", "Truck 01&#10;Truck 02", vTrucks().length)}${box("stG", "Equipment", "TS-01, Total station&#10;GN-01, GNSS receiver", vGear().length)}</div>
+    <p class="sub">Everyone counts as field staff unless you add a group after a comma, like PM or Office.</p><button class="send" id="stGo" ${ed}>Add to the schedule</button>`;
+}
+const blankModel = () => ({ v: 1, dates: [monday(addDays(today(), -7))], people: [], gear: [], blocks: [{ id: "office", n: "Office", tag: "", k: "office" }, { id: "timeoff", n: "Time off", tag: "", k: "off" }], source: { name: "Made in the app" } });
+async function startBlank(live) {
+  if (live) { if (!db || shared) return; try { await db.doc("sched/meta").set({ ...blankModel(), updated: new Date().toISOString() }); S.dtab = "board"; setTimeout(() => setSource("shared"), 300); toast("The live schedule is ready. Add your staff and trucks."); } catch (e) { toast("Couldn't start it: " + (e.code || e.message)); } return; }
+  if (local && !await ask(`<b style="font-size:17px">Start over with a blank schedule?</b><p style="color:var(--mute);font-size:15px">The schedule and safety records saved in this browser are erased. Save a copy first if you need it.</p>`, "Start over")) return;
+  ["fhd-local", "fhd-saf-local", "fhd-chg-local", "fhd-pending-local"].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+  local = { model: blankModel(), days: {} }; lsSet("fhd-local", { ...local.model, days: {} }); S.dtab = "board"; S.date = today(); while (!isWeekday(S.date)) S.date = addDays(S.date, 1); S.sel = null; setSource("local");
+}
+function scheduleCsv() {
+  const q = v => { v = String(v == null ? "" : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }, rows = [["Date", "Truck", "Job number", "Job name", "Client", "Project manager", "Crew lead", "Crew", "Equipment", "Notes"]], nm = l => (l || []).map(nameOf).join(", ");
+  M.dates.filter(d => D[d]).forEach(d => { M.blocks.forEach(b => { const x = (D[d].b || {})[b.id]; if (x && (x.jb || x.no || x.cl || (x.ld || []).length || (x.cr || []).length)) rows.push([d, tname(b), x.no, x.jb, x.cl, pmName(x.pm), nm(x.ld), nm(x.cr), (x.eq || []).join(", "), (x.nt || []).join(" ")]); }); M.people.forEach(p => { const v = (D[d].p || {})[p.id]; if (v) rows.push([d, OFF.test(v) ? "Time off" : v, "", "", "", "", p.n, "", "", ""]); }); });
+  saveFile("Schedule-" + today() + ".csv", "\ufeff" + rows.map(r => r.map(q).join(",")).join("\r\n"));
+}
+document.addEventListener("change", e => {
+  const el = e.target, id = el.id; if (!M || !desk() || !/^(bk[ABWTPG]|mvT)$/.test(id)) return;
+  if (id === "mvT") { if (el.value) moveCell(S.sel, { iso: S.sel.iso, bid: el.value }); return; }
+  if (!BK) return; if (id === "bkA") { const n = BK.a && BK.b ? Math.round((dOf(BK.b) - dOf(BK.a)) / 864e5) : 0; BK.a = el.value; if (BK.a && BK.b < BK.a) BK.b = addDays(BK.a, Math.max(0, n)); } else if (id === "bkB") BK.b = el.value; else if (id === "bkW") BK.we = el.checked; else if (id === "bkT") BK.bid = el.value; else if (id === "bkP" && el.value) BK.who.push(el.value); else if (id === "bkG" && el.value) BK.eq.push(el.value); render();
+});
+document.addEventListener("input", e => { if (e.target.id === "bkN" && BK) BK.nt = e.target.value; });
+document.addEventListener("click", async e => {
+  const t = e.target.closest("button"); if (!t || t.closest("dialog") || !M || !desk()) return; const ds = t.dataset;
+  if (ds.jday) { const [bid, iso] = ds.jday.split("|"); S.dtab = "board"; S.sel = { bid, iso }; S.date = iso; render(); return; }
+  if (t.id === "schedCsv") return scheduleCsv();
+  if (!(ds.bklead || ds.bkout || ds.bkgout || ds.jrm || ds.orm || ["bkSame", "bkGo", "jSave", "oGo", "stGo", "repGo", "newLocal", "newLive"].includes(t.id))) return;
+  if (t.id === "newLocal") return startBlank(false); if (t.id === "newLive") return startBlank(true);
+  if (!canEditNow()) return toast("View only: you need office access");
+  if (ds.bklead) { BK.who = [ds.bklead, ...BK.who.filter(i => i !== ds.bklead)]; render(); }
+  else if (ds.bkout) { BK.who = BK.who.filter(i => i !== ds.bkout); render(); }
+  else if (ds.bkgout) { BK.eq = BK.eq.filter(i => i !== ds.bkgout); render(); }
+  else if (t.id === "bkSame") { const j = jobList().find(z => z.k === BK.k), a = j.at[j.at.length - 1]; BK.bid = M.blocks.some(b => b.id === a.bid && !b.h) ? a.bid : ""; BK.who = [...(a.x.ld || []), ...(a.x.cr || [])].map(who).filter(p => p && !p.h).map(p => p.id); BK.eq = (a.x.eq || []).filter(g => vGear().some(z => z.id === g)); BK.nt = (a.x.nt || []).join(" "); render(); }
+  else if (t.id === "bkGo") {
+    const j = jobList().find(z => z.k === BK.k), c = bkClash(j), sg = c.ok.filter(d => signedOn(d, BK.bid)); if (sg.length) return toast(`The crew already signed for ${label(sg[0])}. Change that day on the board instead.`);
+    const B = { ...BK }; batch(() => c.ok.forEach(d => { const w = B.who.filter(i => !pWhy(d, i, B.bid)), g = B.eq.filter(q => !gWhy(d, q, B.bid)); applyDay(d, day => { const ini = w.map(i => idx.pid[i].i), x = { eq: g, ld: ini.slice(0, 1), cr: ini.slice(1), nt: B.nt.trim() ? [B.nt.trim()] : [] }; ["no", "jb", "cl", "pm"].forEach(f => { if (j[f]) x[f] = j[f]; }); clearBlk(day, B.bid); day.b[B.bid] = x; w.forEach(i => delete day.p[i]); g.forEach(q => delete day.g[q]); }, true); }));
+    BK = null; S.date = c.ok[0]; index(); render(); toast(`Booked ${daysWord(c.ok.length)}${c.list.length ? ". Some people, gear or days were left out" : ""}. Undo takes it all back.`);
+  }
+  else if (ds.jrm) { const [bid, l] = ds.jrm.split("|"), all = l.split(","), days = all.filter(d => !signedOn(d, bid)); if (!days.length) return toast("The crew already signed for that day, so it stays on the board"); if (!await ask(`<b style="font-size:17px">Take ${daysWord(days.length)} off the board?</b><p style="color:var(--mute);font-size:15px">${esc(tname(M.blocks.find(b => b.id === bid)))}, ${esc(rangeL(days[0], days[days.length - 1]))}. The crew and gear become free.${days.length < all.length ? " Signed days stay." : ""}</p>`, "Take off")) return; batch(() => days.forEach(d => applyDay(d, day => clearBlk(day, bid), true))); render(); toast("Taken off the board"); }
+  else if (t.id === "jSave") {
+    const nw = S.ji === "new", all = jobList(), j = nw ? null : all.find(z => z.k === S.ji), r = { no: val("jNo"), jb: val("jJb"), cl: val("jCl"), pm: val("jPm"), st: val("jSt"), from: val("jFr"), to: val("jTo"), need: +val("jNe") || 0, note: val("jOt") };
+    if (!r.jb && !r.no) return toast("Give the job a number or a name"); if (OOS.test(r.cl + " " + r.jb) && !hasJob(r)) return toast("Names with words like service, repair or shop are kept for trucks that are out. Pick another name."); if (r.from && r.to && r.from > r.to) return toast("It's due before it can start");
+    const k = jobKey(r), dup = all.find(z => z.k === k && (!j || z.k !== j.k)); if (dup) return toast(`${jobLine(dup)} already uses that ${r.no ? "number" : "name"}`);
+    const tdy = sToday(), fut = j ? j.at.filter(a => a.d > tdy || a.d === tdy && !safGet("forms", sheetId(a.d, a.bid, a.x))) : []; let drop = false;
+    if (r.st === "done" && j && j.st !== "done" && fut.length) { if (!await ask(`<b style="font-size:17px">Finish ${esc(jobLine(j))}?</b><p style="color:var(--mute);font-size:15px">It's still booked for ${daysWord(new Set(fut.map(a => a.d)).size)}. Those come off the board and the crew becomes free.</p>`, "Finish job")) return; drop = true; }
+    const ch = j ? ["no", "jb", "cl", "pm"].filter(f => (r[f] || "") !== (j[f] || "")) : [];
+    if (drop || ch.length) batch(() => fut.forEach(a => applyDay(a.d, day => { if (drop) clearBlk(day, a.bid); else if (tidy(day, day.b[a.bid]), 1) ch.forEach(f => { if (r[f]) day.b[a.bid][f] = r[f]; else delete day.b[a.bid][f]; }); }, true)));
+    const sk = j ? j.k : k, s0 = safGet("setup", sk) || {}; safPut("setup", k, "set", { ...s0, no: r.no, jb: r.jb, loc: val("jLo"), hosp: val("jHo"), contact: val("jCo") }); safPut("jobs", k, "set", r); if (j && j.k !== k && safGet("jobs", j.k)) safPut("jobs", j.k, "set", { ...safGet("jobs", j.k), del: true });
+    BK = null; noKeep = true; S.ji = k; index(); render(); toast(nw ? "Job added. Now book its days." : "Saved" + (ch.length && fut.length && !drop ? `. Updated on ${daysWord(new Set(fut.map(a => a.d)).size)} ahead` : ""));
+  }
+  else if (t.id === "oGo") {
+    const w = val("oP"), v = val("oT"), days = val("oA") && val("oB") ? spanDays(val("oA"), val("oB")) : [], ps = w === "*" ? visiblePeople() : [idx.pid[w]].filter(Boolean); if (!ps.length) return toast("Pick who it's for"); if (!days.length) return toast("Check the dates: the last day is before the first");
+    const hit = days.filter(d => ps.some(p => compute(d).P[p.id].tb.length)); if (hit.length && !await ask(`<b style="font-size:17px">${esc(w === "*" ? "People are" : ps[0].n + " is")} on a crew ${hit.length > 3 ? "on " + daysWord(hit.length) : esc(hit.map(label).join(", "))}</b><p style="color:var(--mute);font-size:15px">They come off those crews. The jobs stay on the board so you can find someone else.</p>`, "Take off and add")) return;
+    batch(() => days.forEach(d => applyDay(d, day => ps.forEach(p => { offCrews(day, p); day.p[p.id] = v; }), true))); noKeep = true; S.date = days[0]; render(); toast(`${w === "*" ? "Everyone" : ps[0].n}: ${JF[v].toLowerCase()} ${rangeL(days[0], days[days.length - 1])}`);
+  }
+  else if (ds.orm) { const [w, l] = ds.orm.split("|"), ids = w.split(","); batch(() => l.split(",").forEach(d => applyDay(d, day => ids.forEach(i => delete day.p[i]), true))); render(); toast("Removed. Undo puts it back."); }
+  else if (t.id === "repGo") { const to = val("repTo"), days = to ? spanDays(addDays(S.sel.iso, 1), to).filter(isWeekday) : []; if (!days.length) return toast("Pick a later date"); copyCell(S.sel.iso, S.sel.bid, days); }
+  else if (t.id === "stGo") {
+    const ln = i => val(i).split("\n").map(s => s.replace(/\s+/g, " ").trim()).filter(Boolean), cut = s => { const k = s.split(/[,\t]/).map(z => z.trim()); return [k[0], k.slice(1).join(" ").trim()]; }, used = new Set(M.people.map(p => p.i.toUpperCase())), seen = { p: new Set(M.people.filter(p => !p.h).map(p => norm(p.n))), b: new Set(M.blocks.map(b => norm(tname(b)))), g: new Set(M.gear.map(g => norm(g.id))) }, n = { p: 0, b: 0, g: 0 }, put = (k, ref, v) => { safPut("roster", rkey(k, ref), "set", { k, ref, v: { ...v, h: false } }); n[k]++; }, fresh = (k, s) => s && !seen[k].has(norm(s)) && seen[k].add(norm(s));
+    ln("stP").map(cut).forEach(([a, g]) => { if (fresh("p", a)) put("p", "p" + uid6(), { n: a, i: iniFor(a, used), g: /pm|project/i.test(g) ? "PMs" : /office|calc|admin/i.test(g) ? "Office" : "Field Team" }); }); ln("stT").forEach(a => { if (fresh("b", a)) put("b", "b" + uid6(), { n: a, k: "truck", tag: "" }); }); ln("stG").map(cut).forEach(([a, c]) => { if (fresh("g", a)) put("g", a, { c: c || "Equipment" }); });
+    if (!(n.p + n.b + n.g)) return toast("Type at least one name that isn't on the list yet"); noKeep = true; index(); render(); const w = (k, one, many) => n[k] ? [n[k] + " " + (n[k] === 1 ? one : many)] : []; toast("Added " + [...w("p", "person", "people"), ...w("b", "truck", "trucks"), ...w("g", "piece of equipment", "pieces of equipment")].join(", "));
+  }
+});
+
 // ---------- trucks ----------
 function renderTrucks() {
   const c = compute(S.date), all = c.T.filter(r => r.b.k === "truck" && !r.b.h), u = usage(), is = k => all.filter(r => r.st === k), t = sToday(), insp = Object.fromEntries(all.map(r => [r.b.id, inspOf(r.b)])), fresh = all.filter(r => insp[r.b.id] && insp[r.b.id].d > addDays(t, -7)).length, due = all.filter(r => ["bad", "soon"].includes(dueSt(r.b.svc))), bad = due.filter(r => dueSt(r.b.svc) === "bad").length;
@@ -1669,7 +1854,7 @@ function renderStaff() {
 function staffSide() {
   const ed = canEditNow() ? "" : "disabled", nw = S.pi === "new", p = !nw && idx.pid[S.pi];
   if (!p && !nw) { const left = M.people.filter(q => q.h && q.left); return `<h2>People</h2><p class="sub">Pick someone to see their week, tickets and sign-in access, or add a new person.</p>${left.length ? `<h2 class="sp">Removed</h2><div class="list">${left.map(q => `<div class="it"><div class="tx"><b>${esc(q.n)}</b><span>Left ${esc(dateL(q.left))}. Their records are kept.</span></div><button class="mini" data-pback="${q.id}" ${ed}>Bring back</button></div>`).join("")}</div>` : ""}`; }
-  const gs = [...new Set(M.people.map(q => q.g).filter(Boolean))], ac = p && accessOf(p), wk = p ? weekCols() : [], cs = p ? allOf("certs").filter(q => q.pid === p.id) : [], me = window.fhMe && p && window.fhMe.pid === p.id;
+  const gs = [...new Set([...M.people.map(q => q.g).filter(Boolean), ...(M.people.length && SRC === "demo" ? [] : ["Field Team", "PMs", "Office"])])], ac = p && accessOf(p), wk = p ? weekCols() : [], cs = p ? allOf("certs").filter(q => q.pid === p.id) : [], me = window.fhMe && p && window.fhMe.pid === p.id;
   return `<div class="ph2"><div><h2>${p ? esc(p.n) : "Add someone"}</h2><p class="sub">${p ? esc([p.ti, p.g].filter(Boolean).join(", ")) : "They can go on a crew right away."}</p></div><button class="x" data-go="staff::" aria-label="Close">&times;</button></div>
     ${p ? `<div class="list">${wk.map(d => { const o = compute(d).P[p.id]; return `<div class="it wk"><div class="rt">${esc(label(d))}</div><div class="tx"><b>${esc(o.tb[0] ? o.tb[0].x.jb || tshort(o.tb[0].b) : o.st === "free" ? FIELDG.test(p.g) ? "Available" : "Office" : o.st === "off" ? "Off" : o.text || stWord[o.st])}</b></div></div>`; }).join("")}</div><div class="mc" style="margin:8px 0 4px">${cs.map(q => `<button class="cert ${certSt(q)}" data-go="certs::${esc(q.id)}">${esc(q.c)}<span>${q.exp ? esc(dateL(q.exp)) : "No expiry"}</span></button>`).join("")}</div>${FIELDG.test(p.g) && gaps(p.id).length ? `<p class="rd">Needs ${esc(gaps(p.id).join(", "))}</p>` : ""}` : ""}
     <div data-keep="p:${esc(S.pi)}">${inF("pN", "Full name", p && p.n, { dis: ed })}${inF("pG", "Group", p ? p.g : gs[0], { opts: gs.map(g => [g, g]), dis: ed })}${inF("pT", "Job title", p && p.ti, { dis: ed })}${inF("pP", "Work phone", p && p.ph, { type: "tel", dis: ed })}${inF("pE", "Work email", ac ? ac.id : p && p.em, { type: "email", dis: me ? "disabled" : ed })}${inF("pA", "Sign-in access", ac ? ac.role : "", { opts: [["", "Can't sign in"], ["field", "Field: see the schedule, fill out and sign"], ["office", "Office: plan, manage staff and records"]], dis: me ? "disabled" : ed })}</div>
@@ -1738,7 +1923,7 @@ const actForm = src => { const f = src && safGet("forms", src), ed = canEditNow(
 const spanDays = (a, b) => M.dates.filter(d => d >= a && d <= b);
 document.addEventListener("click", async e => {
   const t = e.target.closest("button"); if (!t || t.closest("dialog") || !M || !desk()) return; const ds = t.dataset, fail = m => toast(m);
-  if (ds.go != null) { const [a, b, ...r] = ds.go.split(":"), id = r.join(":"); const same = S.dtab === a; S.dtab = a; if (a === "safety") { S.stab = b || "day"; S.sd = id || ""; } const k = { gear: "gi", trucks: "ti", staff: "pi", certs: "ce", training: "ri" }[a]; if (k) { S[k] = id; if (a === "training") { TD = null; S.tfor = ""; } } render(); const p = $(".dside"); if (p) p.scrollTop = 0; if (!same && $(".dmain")) $(".dmain").scrollTop = 0; if (id && innerWidth <= 900 && p) p.scrollIntoView(); return; }
+  if (ds.go != null) { const [a, b, ...r] = ds.go.split(":"), id = r.join(":"); const same = S.dtab === a; S.dtab = a; if (a === "safety") { S.stab = b || "day"; S.sd = id || ""; } const k = { gear: "gi", trucks: "ti", staff: "pi", certs: "ce", training: "ri", jobs: "ji" }[a]; if (a === "jobs") BK = null; if (k) { S[k] = id; if (a === "training") { TD = null; S.tfor = ""; } } render(); const p = $(".dside"); if (p) p.scrollTop = 0; if (!same && $(".dmain")) $(".dmain").scrollTop = 0; if (id && innerWidth <= 900 && p) p.scrollIntoView(); return; }
   if (ds.pf) { const [k, v] = ds.pf.split("|"); S[k] = v; render(); return; }
   const changes = ds.osset || ds.osback || ds.req || ds.tfor || ds.tout || ds.pback || ds.aok || ds.areop || ["gSave", "gDel", "tkSave", "tkDel", "pSave", "pDel", "trSave", "trDel", "trDone"].includes(t.id); if (!changes) return;
   if (!canEditNow()) return fail("View only: you need office access");
@@ -1747,10 +1932,10 @@ document.addEventListener("click", async e => {
   else if (t.id === "gDel") { const id = S.gi, b = M.dates.filter(d => d >= sToday() && compute(d).G[id].use.length); if (b.length) return fail(`${id} is booked on ${label(b[0])}. Take it off the crew first.`); if (await ask(`<b style="font-size:17px">Retire ${esc(id)}?</b><p style="color:var(--mute);font-size:15px">It comes off the lists. Past jobs keep it.</p>`, "Retire")) { saveRoster("g", id, { h: true }); done(id + " retired", "gi", ""); } }
   else if (t.id === "tkSave") { const nw = S.ti === "new", id = nw ? "b" + uid6() : S.ti, n = val("tN"); if (!n) return fail("Give the truck a name"); if (M.blocks.some(b => b.id !== id && !b.h && norm(tname(b)) === norm(n))) return fail("There's already a truck with that name"); saveRoster("b", id, { n, mk: val("tM"), pl: val("tP"), svc: val("tS"), note: val("tO"), ...(nw ? { k: "truck", tag: "", h: false } : {}) }); done(nw ? n + " added" : "Saved", "ti", id); }
   else if (t.id === "tkDel") { const b = M.blocks.find(z => z.id === S.ti), k = M.dates.filter(d => d >= sToday() && compute(d).T.some(r => r.b.id === b.id && r.st === "busy")); if (k.length) return fail(`${tname(b)} is booked on ${label(k[0])}. Move the job first.`); if (await ask(`<b style="font-size:17px">Retire ${esc(tname(b))}?</b><p style="color:var(--mute);font-size:15px">It comes off the board. Past jobs and inspections keep it.</p>`, "Retire")) { saveRoster("b", b.id, { h: true }); done(tname(b) + " retired", "ti", ""); } }
-  else if (ds.osset) { const [k, id] = ds.osset.split("|"), a = val("osA"), b = val("osB"), w = val("osW") || "Service", days = spanDays(a, b); if (!a || !b || a > b || !days.length) return fail("Pick dates that are on the schedule"); const busy = days.find(d => k === "g" ? compute(d).G[id].use.length : compute(d).T.some(r => r.b.id === id && r.st === "busy")); if (busy) return fail(`It's booked on ${label(busy)}. Move it off the crew first.`); days.forEach(d => applyDay(d, day => { if (k === "g") day.g[id] = /servic|repair|calib/i.test(w) ? w : "Service: " + w; else day.b[id] = { cl: "Service", jb: w, eq: [], ld: [], cr: [], nt: [] }; }, true)); done("Out of service " + label(a) + " to " + label(b)); }
+  else if (ds.osset) { const [k, id] = ds.osset.split("|"), a = val("osA"), b = val("osB"), w = val("osW") || "Service", days = spanDays(a, b); if (!a || !b || a > b || !days.length) return fail("Pick dates that are on the schedule"); const busy = days.find(d => k === "g" ? compute(d).G[id].use.length : compute(d).T.some(r => r.b.id === id && r.st === "busy")); if (busy) return fail(`It's booked on ${label(busy)}. Move it off the crew first.`); batch(() => days.forEach(d => applyDay(d, day => { if (k === "g") day.g[id] = /servic|repair|calib/i.test(w) ? w : "Service: " + w; else day.b[id] = { cl: "Service", jb: w, eq: [], ld: [], cr: [], nt: [] }; }, true))); done("Out of service " + label(a) + " to " + label(b)); }
   else if (ds.osback) { const [k, id] = ds.osback.split("|"); let n = 0; M.dates.filter(d => d >= S.date).forEach(d => { const c = compute(d), o = k === "g" ? c.G[id] && c.G[id].st === "oos" : c.T.some(r => r.b.id === id && r.st === "oos"); if (o) { n++; applyDay(d, day => { if (k === "g") delete day.g[id]; else delete day.b[id]; }, true); } }); done(n ? "Back in service from " + label(S.date) : "It's already in service"); }
   else if (t.id === "pSave") { const nw = S.pi === "new", id = nw ? "p" + uid6() : S.pi, n = val("pN").replace(/\s+/g, " "), em = val("pE").toLowerCase(), acc = val("pA"), live = window.fhAccess && SRC === "shared", mine = window.fhMe && window.fhMe.pid === id; if (!n) return fail("Enter their name"); if (M.people.some(p => p.id !== id && !p.h && norm(p.n) === norm(n))) return fail("There's already someone with that name"); if ((acc || em) && !/^[^\s\/@]+@[^\s\/@]+\.[^\s\/@]+$/.test(em)) return fail("Enter a full work email address");
-    const o = { n, g: val("pG"), ti: val("pT"), ph: val("pP"), em }; if (!live) o.acc = acc; if (nw) { const used = new Set(M.people.map(p => p.i.toUpperCase())), w = n.split(" "), base = initials(n); let i = base, k = 1; if (used.has(i)) i = (w[0].slice(0, 2) + (w[1] || "")[0]).toUpperCase().replace("UNDEFINED", ""); while (used.has(i) || !i) i = base + ++k; o.i = i; o.h = false; }
+    const o = { n, g: val("pG"), ti: val("pT"), ph: val("pP"), em }; if (!live) o.acc = acc; if (nw) { o.i = iniFor(n, new Set(M.people.map(p => p.i.toUpperCase()))); o.h = false; }
     if (live && !mine) { try { await window.fhAccess.set(id, em, acc); } catch (x) { return fail("Couldn't change their sign-in access: " + x.message); } } saveRoster("p", id, o); done(nw ? n + " added" : "Saved", "pi", id); }
   else if (t.id === "pDel") { const p = idx.pid[S.pi], b = M.dates.filter(d => d > sToday() && compute(d).P[p.id].tb.length), ac = accessOf(p); if (!await ask(`<b style="font-size:17px">Remove ${esc(p.n)}?</b><p style="color:var(--mute);font-size:15px">${ac ? "Their sign-in stops working. " : ""}${b.length ? `They come off ${b.length} upcoming ${b.length > 1 ? "days" : "day"} on the schedule. ` : ""}Signed sheets and records are kept.</p>`, "Remove")) return; if (window.fhAccess && SRC === "shared") { try { await window.fhAccess.set(p.id, "", ""); } catch (x) { return fail("Couldn't stop their sign-in: " + x.message); } } M.dates.filter(d => d > sToday()).forEach(d => { const o = compute(d).P[p.id]; if (o.blocks.length || o.text) applyDay(d, day => { Object.values(day.b).forEach(x => { x.ld = pull(x.ld, p.i); x.cr = pull(x.cr, p.i); }); delete day.p[p.id]; }, true); }); saveRoster("p", p.id, { h: true, left: sToday(), acc: "" }); done(p.n + " removed", "pi", ""); }
   else if (ds.pback) { saveRoster("p", ds.pback, { h: false, left: "" }); done("Back on the list. Set their sign-in access if they need it.", "pi", ds.pback); }
@@ -1807,23 +1992,14 @@ function setLead(iso, bid, ini) { applyDay(iso, day => { const x = ensureBlock(d
 function setField(iso, bid, f, v) { applyDay(iso, day => { const x = ensureBlock(day, bid); if ((x[f] || "") === v) return false; if (v) x[f] = v; else delete x[f]; }); }
 async function copyCell(iso, bid, targets) {
   const src = ((D[iso] || {}).b || {})[bid]; if (!src) return toast("Nothing to copy");
-  const skipped = [];
-  targets.forEach(d => {
-    const c = compute(d);
-    applyDay(d, day => {
-      const x = clone(src); x.ld = []; x.cr = []; x.eq = [];
-      [...(src.ld || []).map(i => [i, "ld"]), ...(src.cr || []).map(i => [i, "cr"])].forEach(([i, f]) => {
-        const p = who(i), o = p && c.P[p.id];
-        if (o && (o.st === "off" || o.tb.some(z => z.b.id !== bid))) { skipped.push(p.n + " " + label(d).slice(0, 3)); return; }
-        x[f].push(i);
-      });
-      (src.eq || []).forEach(e => { const z = gearOf(c, e); if (z && (z.st === "oos" || z.use.some(r => r.b.id !== bid))) { skipped.push(e + " " + label(d).slice(0, 3)); return; } x.eq.push(e); });
-      if (!x.ld.length && x.cr.length) x.ld = [x.cr.shift()];
-      day.b[bid] = x;
-    }, true);
-  });
+  const skipped = []; let n = 0;
+  batch(() => targets.forEach(d => {
+    const r = compute(d).T.find(z => z.b.id === bid);
+    if (r && (r.st === "oos" || r.st === "busy" && jobKey(r.x) !== jobKey(src)) || signedOn(d, bid)) { skipped.push("the truck " + label(d)); return; }
+    const x = fitCell(src, d, bid, skipped); if (applyDay(d, day => { day.b[bid] = x; }, true)) n++;
+  }));
   render();
-  toast("Copied to " + targets.length + " day" + (targets.length > 1 ? "s" : "") + (skipped.length ? ". Skipped (busy or off): " + skipped.join(", ") : ""));
+  toast("Copied to " + daysWord(n) + (skipped.length ? ". Left out (busy or off): " + (skipped.length > 6 ? skipped.slice(0, 6).join(", ") + " and " + (skipped.length - 6) + " more" : skipped.join(", ")) : ""));
 }
 function nextWorkday(iso) { let d = addDays(iso, 1); while (idx.dates.has(d) && !isWeekday(d)) d = addDays(d, 1); return idx.dates.has(d) ? d : null; }
 async function peopleStatus(pid, iso) {
@@ -1866,7 +2042,7 @@ function cellDisplay(kind, id, f, iso) {
 function renderOffice() {
   const wk = monday(S.date), cols = [...Array(S.weeks * 7)].map((_, k) => addDays(wk, k)).filter(d => idx.dates.has(d));
   const ed = canEditNow();
-  let h = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><b class="h1">Grid</b><span style="color:var(--mute);font-size:13.5px">The same layout as the Excel sheet. Click a cell to type.</span></div>`;
+  let h = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap"><b class="h1">Grid</b><span style="color:var(--mute);font-size:13.5px">Everything on one page. Click a cell to type.</span></div>`;
   h += `<div style="display:flex;gap:8px;margin-bottom:6px"><input type="search" class="search" id="q" placeholder="Search names, trucks, gear" value="${esc(S.q)}" style="max-width:360px"><div class="seg" style="margin:0;flex:none;width:150px"><button data-weeks="1" aria-pressed="${S.weeks == 1}">1 wk</button><button data-weeks="2" aria-pressed="${S.weeks == 2}">2 wk</button></div></div>
     <div class="legend"><i>Grey italic</i> = from the crew blocks ${tag("dup", "Double-booked")} ${tag("oos", "Service")} ${tag("off", "Off")}</div>`;
   const q = S.q.trim().toLowerCase(), match = s => !q || s.toLowerCase().includes(q);
@@ -1920,7 +2096,7 @@ function render() {
   if (dk) {
     const f = document.activeElement, keep = f && f.closest && f.closest("#app") && (f.id || f.dataset.f) && (f.matches("input,textarea") ? { sel: f.dataset.f ? `[data-f="${f.dataset.f}"]` : "#" + f.id, v: f.value, s: f.selectionStart } : null);
     const sc = $(".dmain") ? [$(".dmain").scrollTop, $(".dmain").scrollLeft] : null, ss = $(".dside") ? $(".dside").scrollTop : 0;
-    const kp = {}; if (!noKeep) document.querySelectorAll("[data-keep]").forEach(b => kp[b.dataset.keep] = [...b.querySelectorAll("input,select")].map(i => [i.id, i.type === "checkbox" ? i.checked : i.value])); noKeep = false;
+    const kp = {}; if (!noKeep) document.querySelectorAll("[data-keep]").forEach(b => kp[b.dataset.keep] = [...b.querySelectorAll("input,select,textarea")].map(i => [i.id, i.type === "checkbox" ? i.checked : i.value])); noKeep = false;
     $("#app").innerHTML = renderDesk(); document.querySelectorAll("[data-keep]").forEach(b => (kp[b.dataset.keep] || []).forEach(([i, v]) => { const n = $("#" + i); if (n) n.type === "checkbox" ? n.checked = v : n.value = v; })); document.documentElement.style.setProperty("--nh", $(".dnav").offsetHeight + "px");
     if (sc && $(".dmain")) { $(".dmain").scrollTop = sc[0]; $(".dmain").scrollLeft = sc[1]; }
     if ($(".dside")) $(".dside").scrollTop = ss;
@@ -1968,7 +2144,7 @@ async function pushShared(m, what) {
 }
 
 // ---------- events ----------
-document.addEventListener("click", e => {
+document.addEventListener("click", async e => {
   const t = e.target.closest("[data-cell],button,td.c.ed,td.pst"); if (!t) return;
   if (t.matches("td.pst")) { if (canEditNow()) { const [pid, iso] = t.dataset.pst.split("|"); peopleStatus(pid, iso); } else toast("View only"); return; }
   if (t.matches("td")) { startEdit(t); return; }
@@ -1997,11 +2173,11 @@ document.addEventListener("click", e => {
   else if (t.id === "copyNext") { const n = nextWorkday(S.sel.iso); if (n) copyCell(S.sel.iso, S.sel.bid, [n]); else toast("No next workday in this schedule"); }
   else if (t.id === "copyWeek") { const wk = monday(S.sel.iso); const ds2 = [1,2,3,4,5,6].map(k => addDays(wk, k)).filter(d => d > S.sel.iso && idx.dates.has(d) && isWeekday(d)); if (ds2.length) copyCell(S.sel.iso, S.sel.bid, ds2); else toast("No more workdays this week"); }
   else if (t.id === "oosBtn") { const r = compute(S.sel.iso).T.find(z => z.b.id === S.sel.bid); applyDay(S.sel.iso, day => { if (r.st === "oos") { delete day.b[S.sel.bid]; } else day.b[S.sel.bid] = { cl: "Service", jb: "Out of service", eq: [], ld: [], cr: [], nt: [] }; }); }
-  else if (t.id === "clearCell") { applyDay(S.sel.iso, day => { delete day.b[S.sel.bid]; }); }
+  else if (t.id === "clearCell") { applyDay(S.sel.iso, day => clearBlk(day, S.sel.bid)); }
   else if (t.id === "useLocal") { if (!parsed) return toast("Pick a file first"); parsed = keepIds(parsed, M); local = split(parsed); if (!lsSet("fhd-local", parsed)) toast("Showing it now, but it's too big to remember here"); setSource("local"); }
   else if (t.id === "useShared") { if (!parsed) return toast("Pick a file first"); pushShared(shared ? keepIds(parsed, M) : parsed, parsed.source.name); }
   else if (t.id === "startShared") pushShared({ ...demo.model, days: demo.days }, "the demo schedule");
-  else if (t.id === "forget") { try { localStorage.removeItem("fhd-local"); } catch (err) {} local = null; setSource(shared ? "shared" : "demo"); }
+  else if (t.id === "forget") { if (!await ask(`<b style="font-size:17px">Delete your schedule?</b><p style="color:var(--mute);font-size:15px">The schedule saved in this browser is erased. This can't be undone.</p>`, "Delete")) return; try { ["fhd-local", "fhd-saf-local", "fhd-chg-local", "fhd-pending-local"].forEach(k => localStorage.removeItem(k)); } catch (err) {} local = null; setSource(shared ? "shared" : "demo"); }
   else if (t.id === "resetDemo") { ["fhd-demo-edits", "fhd-chg-demo", "fhd-pending-demo", "fhd-saf-demo"].forEach(k => { try { localStorage.removeItem(k); } catch (err) {} }); location.reload(); }
 });
 document.addEventListener("change", e => {
@@ -2014,6 +2190,7 @@ document.addEventListener("change", e => {
   else if (id === "addP" && e.target.value) assignPerson(S.sel.iso, S.sel.bid, e.target.value);
   else if (id === "addG" && e.target.value) assignGear(S.sel.iso, S.sel.bid, e.target.value);
   else if (id === "pmSel") setField(S.sel.iso, S.sel.bid, "pm", e.target.value);
+  else if (id === "pickJob" && e.target.value === "new") { S.dtab = "jobs"; S.ji = "new"; BK = null; render(); }
   else if (id === "pickJob" && e.target.value !== "") { const j = idx.jobs[+e.target.value]; applyDay(S.sel.iso, day => { const x = ensureBlock(day, S.sel.bid); ["no","jb","cl","pm"].forEach(k => { if (j[k]) x[k] = j[k]; else delete x[k]; }); }); }
   else if (e.target.dataset.f && S.sel) setField(S.sel.iso, S.sel.bid, e.target.dataset.f, e.target.value.trim());
   else if (id === "noteF") applyDay(S.sel.iso, day => { const x = ensureBlock(day, S.sel.bid); const nt = e.target.value.split("\n").map(s => s.trim()).filter(Boolean); if (JSON.stringify(nt) === JSON.stringify(x.nt || [])) return false; x.nt = nt; });
@@ -2029,6 +2206,7 @@ document.addEventListener("dragend", () => { drag = null; document.querySelector
 document.addEventListener("drop", e => {
   const c = e.target.closest("[data-cell]"); if (!c || !drag) return; e.preventDefault();
   const [bid, iso] = c.dataset.cell.split("|"), d = drag; drag = null; c.classList.remove("drop");
+  if (d.type === "j") return moveCell({ iso: d.id, bid: d.from }, { iso, bid });
   if (d.from === bid) return;
   if (d.type === "p") assignPerson(iso, bid, d.id); else assignGear(iso, bid, d.id);
 });

@@ -14,7 +14,9 @@
   // Writes go through transactions so they either reach the server now or fail. The app keeps failed ones and retries,
   // which stops an old offline copy from landing on top of a sheet the crew has since signed.
   const write = async (ref, data, merge) => { if (navigator.onLine === false) throw { code: "unavailable", message: "offline" }; try { await fs.runTransaction(async t => { await t.get(ref); merge ? t.set(ref, data, { merge: true }) : t.set(ref, data); }); } catch (e) { throw fail(e); } };
-  const docRef = path => { const r = fs.doc(path); return { id: r.id, path, get: () => r.get().catch(e => { throw fail(e); }), set: d => write(r, d, false), update: d => write(r, d, true), onSnapshot: (f, g) => r.onSnapshot(f, e => g && g(fail(e))) }; };
+  // Reads the saved copy and changes only part of it, so two people working on the same day keep each other's changes.
+  const change = async (ref, fn) => { if (navigator.onLine === false) throw { code: "unavailable", message: "offline" }; try { await fs.runTransaction(async t => { const s = await t.get(ref); t.set(ref, fn(s && s.exists ? s.data() : null)); }); } catch (e) { throw fail(e); } };
+  const docRef = path => { const r = fs.doc(path); return { id: r.id, path, get: () => r.get().catch(e => { throw fail(e); }), set: d => write(r, d, false), update: d => write(r, d, true), change: fn => change(r, fn), onSnapshot: (f, g) => r.onSnapshot(f, e => g && g(fail(e))) }; };
   const query = q => ({ where: (...a) => query(q.where(...a)), orderBy: (...a) => query(q.orderBy(...a)), limit: n => query(q.limit(n)), get: () => q.get().catch(e => { throw fail(e); }), onSnapshot: (f, g) => q.onSnapshot(f, e => g && g(fail(e))) });
   const db = { doc: docRef, collection: p => { const c = fs.collection(p); return { ...query(c), doc: id => docRef(p + "/" + (id || c.doc().id)), add: async d => { const r = docRef(p + "/" + c.doc().id); await r.set(d); return r; } }; } };
 

@@ -27,6 +27,7 @@ service cloud.firestore {
     match /certs/{id} { allow read: if staff(); allow create, update: if office(); }
     match /docs/{id} { allow read: if staff(); allow create, update: if office(); }
     match /roster/{id} { allow read: if staff(); allow create, update: if office(); }
+    match /jobs/{id} { allow read: if staff(); allow create, update: if office(); }
     match /train/{id} { allow read: if staff(); allow create, update: if office(); }
     match /tpls/{id} { allow read: if staff(); allow create, update: if office(); }
     match /review/{id} { allow read: if staff(); allow create, update: if office(); }
