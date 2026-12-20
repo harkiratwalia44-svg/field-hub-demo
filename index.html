@@ -436,8 +436,14 @@ function setSource(src) {
   checkUpdates();
   render();
 }
+// The calendar never runs out: every day from the first one in the schedule to a year ahead, and further if someone pages past that.
+// Days with nothing saved yet are blank and can be filled in.
+function openDates(dates) {
+  const first = dates[0] || today(); let end = dates[dates.length - 1] || first; [addDays(today(), 365), addDays(S.date || today(), 42)].forEach(d => { if (d > end) end = d; });
+  const o = []; for (let d = first; d <= end; d = addDays(d, 1)) o.push(d); return o;
+}
 function index() {
-  cache = {}; M = overlay(BM);
+  cache = {}; M = overlay(BM); M = { ...M, dates: openDates(M.dates) };
   idx.ini = {}; idx.pid = {};
   M.people.forEach(p => { idx.pid[p.id] = p; idx.ini[p.i] = p; if (!idx.ini[p.i.toUpperCase()]) idx.ini[p.i.toUpperCase()] = p; });
   idx.dates = new Set(M.dates);
@@ -1982,7 +1988,9 @@ document.addEventListener("click", e => {
   else if (t.id === "closeEd") { S.sel = null; render(); }
   else if (t.id === "nRead") { markRead(S.nseg !== "all"); render(); }
   else if (t.id === "nClear") { markRead(S.nseg !== "all"); if (SRC === "local") lsSet(S.nseg === "all" ? ANKEY : NKEY(), []); lsSet("fhd-clear-" + SRC + (S.nseg !== "all" ? "m" + S.me : "a"), new Date().toISOString()); render(); }
-  else if (t.id === "prev" || t.id === "next") { S.date = addDays(S.date, t.id === "prev" ? -7 : 7); S.sel = null; render(); }
+  else if (t.id === "prev" || t.id === "next") {
+    const to = addDays(S.date, t.id === "prev" ? -7 : 7); if (addDays(monday(to), 6) < M.dates[0]) return toast("The schedule starts " + longLabel(M.dates[0]));
+    S.date = to; S.sel = null; if (addDays(to, 14) > M.dates[M.dates.length - 1]) index(); render(); }
   else if (t.id === "todayBtn") { S.date = sToday(); S.sel = null; render(); }
   else if (t.id === "send") sendUpdates();
   else if (t.id === "undo") undoLast();
