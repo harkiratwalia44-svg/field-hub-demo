@@ -1,14 +1,14 @@
 // PDFs: the crew's safety sheet, and every other record. Typed answers, signatures drawn as lines.
 (() => {
-  const L = 44, R = 568, W = 524, H = 792, INK = [16, 32, 28], MUTE = [92, 109, 104], LINE = [214, 223, 220], GREEN = [15, 92, 74], LV = { high: [250, 200, 186], moderate: [252, 228, 176], low: [205, 236, 220] };
+  const L = 44, R = 568, W = 524, H = 792, INK = [11, 13, 15], MUTE = [89, 99, 109], LINE = [221, 227, 232], BLUE = [0, 115, 177], LV = { high: [250, 200, 186], moderate: [252, 228, 176], low: [205, 236, 220] };
   const s = v => String(v == null ? "" : v).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\u00b7/g, "-").replace(/[^\x00-\xff]/g, "?");
   const kit = () => {
     const doc = new window.jspdf.jsPDF({ unit: "pt", format: "letter" }), o = { doc, y: 0, title: "", side: "" };
     o.F = (b, z, c) => doc.setFont("helvetica", b ? "bold" : "normal").setFontSize(z).setTextColor(...(c || INK));
     o.wrap = (t, w) => doc.splitTextToSize(s(t), w);
-    o.head = cont => { doc.setFillColor(...GREEN).rect(0, 0, 612, cont ? 34 : 78, "F"); o.F(1, cont ? 10 : 21, [255, 255, 255]).text(o.wrap(o.title, 360)[0], L, cont ? 22 : 38); if (!cont) o.F(0, 10.5, [200, 225, 216]).text(o.wrap(o.sub, 420)[0] || "", L, 57); o.F(1, 10, [255, 255, 255]).text(s(o.side), R, cont ? 22 : 38, { align: "right" }); o.y = cont ? 56 : 104; if (o.stamp) { o.F(1, 8.5, [190, 74, 10]).text(s(o.stamp), L, o.y - 8); o.y += 10; } };
+    o.head = cont => { doc.setFillColor(...BLUE).rect(0, 0, 612, cont ? 34 : 78, "F"); o.F(1, cont ? 10 : 21, [255, 255, 255]).text(o.wrap(o.title, 360)[0], L, cont ? 22 : 38); if (!cont) o.F(0, 10.5, [214, 236, 249]).text(o.wrap(o.sub, 420)[0] || "", L, 57); o.F(1, 10, [255, 255, 255]).text(s(o.side), R, cont ? 22 : 38, { align: "right" }); o.y = cont ? 56 : 104; if (o.stamp) { o.F(1, 8.5, [190, 74, 10]).text(s(o.stamp), L, o.y - 8); o.y += 10; } };
     o.room = h => { if (o.y + h > H - 50) { doc.addPage(); o.head(true); return true; } };
-    o.h2 = t => { o.room(50); o.y += 20; o.F(1, 12.5, GREEN).text(s(t), L, o.y); o.y += 14; };
+    o.h2 = t => { o.room(50); o.y += 20; o.F(1, 12.5, BLUE).text(s(t), L, o.y); o.y += 14; };
     o.para = (t, z = 10) => { o.F(0, z); o.wrap(t, W).forEach(l => { o.room(14); o.F(0, z).text(l, L, o.y); o.y += z + 4; }); };
     o.pairs = list => { const w = W / 2 - 10; list = list.filter(q => q[1]); for (let i = 0; i < list.length; i += 2) { const p = list.slice(i, i + 2); o.F(0, 10.5); const h = Math.max(...p.map(q => o.wrap(q[1], w).length)) * 14 + 16; o.room(h); p.forEach(([k, v], j) => { const x = L + j * (w + 20); o.F(0, 8.5, MUTE).text(s(k), x, o.y); o.F(0, 10.5).text(o.wrap(v, w), x, o.y + 13); }); o.y += h; } };
     o.sig = (p, x, y, k) => { doc.setDrawColor(10, 30, 90).setLineWidth(1).setLineCap("round"); String(p || "").split("M").filter(Boolean).forEach(st => { const q = st.split("L").map(v => v.trim().split(/\s+/).map(Number)); if (q.some(v => v.length !== 2 || v.some(isNaN))) return; for (let i = 1; i < q.length; i++) doc.line(x + q[i - 1][0] * k, y + q[i - 1][1] * k, x + q[i][0] * k, y + q[i][1] * k); }); };
