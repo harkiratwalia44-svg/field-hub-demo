@@ -20,12 +20,14 @@ It runs on one device with no setup. Changes stay in that browser.
 |---|---|---|
 | Dashboard | Crews, staff, trucks, equipment and safety sheets for the day, plus what needs attention | |
 | Schedule | Board, time off, grid and week overview | Crews, jobs, gear, time off |
-| Safety | Who has signed, records, corrective actions, documents, forms | Add, assign, check off or reopen corrective actions on any sheet or record |
+| Safety | Who has signed, toolbox talks, records, corrective actions, documents, forms | Add, assign, check off or reopen corrective actions on any sheet or record |
 | Equipment | Out, available, out of service, use, calibration due | Add, edit, retire, take out of service |
 | Trucks | Out, available, inspections, service due | Add, edit, retire, take out of service |
 | Staff | In the field, off, days worked, missing tickets | Add and remove people, set who can sign in |
 | Certifications | Who is current on each required ticket | Required tickets, expiry dates |
 | Training | Courses, who is going, who still needs one | Book courses, take attendance. Attendance updates tickets |
+
+A safety sheet can hold any number of toolbox talks. Each has its own topic, site-specific factors, comments and signatures, and more can be added after the sheet is signed.
 
 What the office adds here is kept when a newer Excel schedule is loaded. People and trucks are matched by name.
 

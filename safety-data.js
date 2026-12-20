@@ -35,6 +35,8 @@ window.SAFETY = (() => {
     "Conditions": ["Wind, rain or ice", "Heat or cold", "Poor light", "Noise or dust", "Wildlife"]
   };
   const HAZ = Object.values(HAZG).flat();
+  // Quick picks for the site-specific part of a toolbox talk
+  const FACTORS = ["Weather and light", "Uneven ground", "Access and parking", "Passing traffic", "Other crews nearby", "Moving equipment", "Client or site rules", "Emergency route", "New gear or task"];
   const PPE = ["Hard hat", "Eye protection", "Safety boots", "High-vis", "Gloves", "Hearing protection", "Arc-rated clothing"];
   const STD = PPE.slice(0, 4);
   const TALKS = {
@@ -79,5 +81,5 @@ window.SAFETY = (() => {
     return c[day % c.length];
   }
   const level = n => n >= 10 ? "high" : n >= 5 ? "moderate" : "low";
-  return { TYPES, HAZG, HAZ, PPE, TALKS, detect, isSub, content, talkFor, level, SCORES: [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 16, 20, 25] };
+  return { TYPES, FACTORS, HAZG, HAZ, PPE, TALKS, detect, isSub, content, talkFor, level, SCORES: [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 16, 20, 25] };
 })();
