@@ -27,10 +27,9 @@
       d.rows.forEach(r => { o.F(0, 10); const a = o.wrap(r.h, c[0]), b = o.wrap(r.c, c[2]), h = Math.max(a.length, b.length) * 13 + 12; if (o.room(h)) th(); doc.setDrawColor(...LINE).setLineWidth(.6).line(L, o.y, R, o.y); const score = (x, v) => { doc.setFillColor(...LV[window.SAFETY.level(v)]).roundedRect(x, o.y + 5, 26, 16, 4, 4, "F"); o.F(1, 10).text(String(v), x + 13, o.y + 16.5, { align: "center" }); }; o.F(1, 10).text(a, L, o.y + 16); score(L + 138, r.b); o.F(0, 10).text(b, L + 196, o.y + 16); score(L + 478, r.a); o.y += h; });
       if (d.stop) o.para("Still rated high. Who was called: " + d.stop);
       o.y += 8; o.para("PPE: " + d.ppe.join(", ") + (d.ppeW ? ". Everyone wearing it: " + d.ppeW : ""));
-      if (d.office) o.para("From the office: " + d.office); if (d.rev) o.para("Revision " + d.rev + ": " + d.revWhy);
-      d.talks.forEach((t, k) => { o.room(120); o.h2(`Toolbox talk${d.talks.length > 1 ? ` ${k + 1} of ${d.talks.length}` : ""}: ${t.t}`); if (t.by || t.at) { o.F(0, 9, MUTE).text(s([t.by && "Led by " + t.by, t.at].filter(Boolean).join(", ")), L, o.y); o.y += 15; } t.p.forEach(p => o.para("- " + p)); t.site.forEach(q => o.para(`At this site, ${q.h.charAt(0).toLowerCase() + q.h.slice(1)}: ${q.c}`)); if (t.notes) o.para("Crew comments: " + t.notes); if (t.sigs.length) { o.y += 8; o.sigs(t.sigs); } });
+      o.h2("Toolbox talk"); d.talks.forEach((t, k) => { if (k) o.y += 6; String(t).split("\n").forEach(l => o.para(l)); }); if (!d.talks.length) o.para("Not written."); if (d.office) o.para("From the office: " + d.office); if (d.rev) o.para("Revision " + d.rev + ": " + d.revWhy);
       if (d.acts && d.acts.length) { o.h2("Corrective actions"); d.acts.forEach(a => o.para(a)); }
-      o.h2("Safety sheet signatures"); o.sigs(d.sigs);
+      o.h2("Signatures"); o.sigs(d.sigs);
       if (d.close) o.para(`End of day: ${d.close.inc === "No" ? "no incidents" : "incident reported"}, closed by ${d.close.n}.`);
     });
     return o.done();

@@ -23,15 +23,6 @@ await t("a signature can't be replaced", no(setDoc(doc(ann, "forms/a"), { sigs: 
 await t("an old copy can't land on a signed sheet", no(setDoc(doc(ann, "forms/a"), form)));
 await t("a new revision is allowed", yes(setDoc(doc(ann, "forms/a"), { ...form, rev: 1 })));
 await t("nobody deletes an safety sheet", no(deleteDoc(doc(boss, "forms/a"))));
-const talk = { sh: "a", d: "x", t: "Crane lift", p: ["Stay clear"], site: [{ h: "Traffic", c: "Cones out" }], ready: true, sigs: {}, absent: {} };
-await t("crew adds a talk", yes(setDoc(doc(ann, "talks/a~1"), talk)));
-await t("crew changes it before anyone signs", yes(setDoc(doc(ann, "talks/a~1"), { t: "Crane lift, north gate" }, { merge: true })));
-await t("crew signs the talk", yes(setDoc(doc(ann, "talks/a~1"), { sigs: { a: sig } }, { merge: true })));
-await t("a second person signs the talk", yes(setDoc(doc(ben, "talks/a~1"), { sigs: { b: sig } }, { merge: true })));
-await t("a signed talk can't change", no(setDoc(doc(ann, "talks/a~1"), { p: ["Other"] }, { merge: true })));
-await t("a signed talk can't be removed", no(setDoc(doc(boss, "talks/a~1"), { del: true }, { merge: true })));
-await t("a talk signature can't be replaced", no(setDoc(doc(ann, "talks/a~1"), { sigs: { b: { ...sig, n: "Z" } } }, { merge: true })));
-await t("another talk on the same sheet", yes(setDoc(doc(ben, "talks/a~2"), talk)));
 await t("field files a record", yes(setDoc(doc(ann, "recs/r"), { d: "x", ans: { a: 1 } })));
 await t("sending it twice is fine", yes(setDoc(doc(ann, "recs/r"), { d: "x", ans: { a: 1 } })));
 await t("filed records can't be edited", no(setDoc(doc(boss, "recs/r"), { d: "y" })));

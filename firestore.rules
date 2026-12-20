@@ -43,15 +43,6 @@ service cloud.firestore {
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sigs', 'absent', 'extra', 'close', 'upd']) && keepsSigs()));
     }
 
-    // Toolbox talks. A job can have several. Once someone has signed one, only more signatures and attendance can be added.
-    match /talks/{id} {
-      function signed() { return resource.data.ready == true && resource.data.sigs.size() > 0; }
-      function keepsSigs() { return request.resource.data.sigs.diff(resource.data.sigs).removedKeys().size() == 0 && request.resource.data.sigs.diff(resource.data.sigs).changedKeys().size() == 0; }
-      allow read: if staff();
-      allow create: if staff();
-      allow update: if staff() && (!signed() || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sigs', 'absent']) && keepsSigs()));
-    }
-
     // Filed records can't be edited. Sending the same one twice after a dropped connection is fine.
     match /hist/{id} { allow read: if staff(); allow create: if staff(); allow update: if staff() && same(); }
     match /recs/{id} { allow read: if staff(); allow create: if staff(); allow update: if staff() && same(); }
