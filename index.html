@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Field Hub</title>
+<title>AllSite</title>
 <link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -23,6 +23,9 @@ button{cursor:pointer}
 .scroll{overflow-x:auto}
 body.desk .fonly,body:not(.desk) .donly{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body:not(.desk) #app::after,.dmain::after{content:"Created by Hark Ahluwalia, 2026/2027";display:block;text-align:center;font-size:12px;color:var(--mute,#7b8390);padding:34px 0 18px;background:url(allsite-logo.png) center 6px/auto 22px no-repeat}
+@media (prefers-color-scheme:dark){body:not(.desk) #app::after,.dmain::after{background-image:url(allsite-logo-white.png)}}
+img.mk{width:24px;height:24px;border-radius:6px;flex:none}
 </style>
 </head>
 <body>
@@ -46,7 +49,7 @@ body.desk .fonly,body:not(.desk) .donly{display:none!important}
 </style>
 <header class="nav fonly">
   <div class="navrow">
-    <a class="brand" href="#welcome"><svg class="mk" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 29 27H3z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="16" cy="19.5" r="2.6" fill="currentColor"/></svg>Field Hub</a>
+    <a class="brand" href="#welcome"><img class="mk" src="allsite-mark.svg" alt="">AllSite</a>
     <button class="srcbtn" id="src" data-tab="settings">Loading</button>
   </div>
   <div class="week" id="week"></div>
@@ -382,7 +385,7 @@ a.go{display:inline-flex;align-items:center;min-height:52px;border-radius:10px;p
 @media(max-width:760px){.w3{grid-template-columns:1fr}.w3 img{max-width:270px;margin:0 auto}.w3 li{grid-template-columns:1fr;gap:4px}a.go{width:100%;justify-content:center}}
 </style>
 <div id="welcome" hidden>
-  <section class="w1"><a class="brand" href="#welcome"><svg class="mk" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 29 27H3z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="16" cy="19.5" r="2.6" fill="currentColor"/></svg> Field Hub</a><div><h1>The whole company, one screen.</h1><p>See which crews, trucks and equipment are out today, who has signed their safety sheet, and what needs fixing.</p><a class="go" href="#scheduler">Open the dashboard</a><a class="go b" href="#">Open the crew app</a></div></section>
+  <section class="w1"><a class="brand" href="#welcome"><img class="mk" src="allsite-mark.svg" alt=""> AllSite</a><div><h1>The whole company, one screen.</h1><p>See which crews, trucks and equipment are out today, who has signed their safety sheet, and what needs fixing.</p><a class="go" href="#scheduler">Open the dashboard</a><a class="go b" href="#">Open the crew app</a></div></section>
   <section class="w2"><h2>Start the day knowing where everything is</h2><p>Each block is a person, a truck or a piece of equipment. Filled means out, orange means it can't be used. Safety, equipment, trucks, staff, certifications and training each have their own page.</p><a href="#scheduler" aria-label="Open the dashboard"><img src="shot-dash.jpg" alt="Company dashboard showing crews, trucks, equipment and safety sheets for the day" width="1600" height="1000" loading="lazy"></a></section>
   <section class="w3"><img src="shot-phone.jpg" alt="The crew app on a phone, showing today's job" width="780" height="1688" loading="lazy"><div><h2>Crews do it from a phone</h2><p>The sheet is already started when they get to site.</p><ol><li><b>Schedule the job</b><span>Put a crew on a truck. The safety sheet is made from the type of work.</span></li><li><b>Check the site</b><span>The crew confirms hazards and controls, then writes down what the toolbox talk covered.</span></li><li><b>Sign</b><span>Everyone signs on one phone or their own. The office sees it and can save the PDF.</span></li></ol></div></section>
   <section class="w4"><h2>Have a look around</h2><a class="go" href="#scheduler">Open the dashboard</a><a class="go b" href="#">Open the crew app</a><p>This is a demo. The companies, jobs, people and safety records are invented, and the safety content is sample text to replace with your own.</p></section>
@@ -1410,7 +1413,7 @@ function renderDnav() {
   const pms = visiblePeople().filter(p => /pm|calc|ops|geo/i.test(p.g));
   const act = S.dtab === "safety" ? "safety:day" : ["jobs", "people", "grid", "overview"].includes(S.dtab) ? "board:" : S.dtab + ":", cnt = Object.fromEntries(desks()), ic = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>`;
   const left = needs(sToday()).filter(q => q.st !== "done" && q.st !== "skip").length, go = (t, k, l, n) => `<button data-rail="${t}:${k}" ${act === t + ":" + k ? 'aria-current="page"' : ""}>${ic(k || t)}<span>${l}</span>${n ? `<em>${n}</em>` : ""}</button>`;
-  const rs = $("#rail").scrollLeft; $("#rail").innerHTML = `<a class="brand" href="#welcome"><svg class="mk" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 29 27H3z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><circle cx="16" cy="19.5" r="2.6" fill="currentColor"/></svg><span>Field Hub</span></a><nav aria-label="Main">${go("home", "", "Dashboard")}${go("board", "", "Schedule")}${go("safety", "day", "Safety", left + (cnt.acts || 0))}${go("gear", "", "Equipment")}${go("trucks", "", "Trucks")}${go("staff", "", "Staff")}${go("certs", "", "Certifications", cnt.certs)}${go("training", "", "Training")}</nav><div class="rfoot">${go("data", "", "Data and access")}<a href="#">${ic("phone")}<span>Open crew app</span></a></div>`; $("#rail").scrollLeft = rs;
+  const rs = $("#rail").scrollLeft; $("#rail").innerHTML = `<a class="brand" href="#welcome"><img class="mk" src="allsite-mark.svg" alt=""><span>AllSite</span></a><nav aria-label="Main">${go("home", "", "Dashboard")}${go("board", "", "Schedule")}${go("safety", "day", "Safety", left + (cnt.acts || 0))}${go("gear", "", "Equipment")}${go("trucks", "", "Trucks")}${go("staff", "", "Staff")}${go("certs", "", "Certifications", cnt.certs)}${go("training", "", "Training")}</nav><div class="rfoot">${go("data", "", "Data and access")}<a href="#">${ic("phone")}<span>Open crew app</span></a></div>`; $("#rail").scrollLeft = rs;
   $("#dnav").innerHTML = `<div class="dweek"><button id="prev" aria-label="Previous week">&#8249;</button><b>${esc(label(wk).slice(4))} to ${esc(label(addDays(wk, 6)).slice(4))}</b><button id="next" aria-label="Next week">&#8250;</button><button id="todayBtn">Today</button></div>
     <span class="dsp"></span>
     <select class="dsel" id="by" aria-label="Working as"><option value="">Working as the office</option>${pms.map(p => `<option value="${p.id}"${p.id === S.by ? " selected" : ""}>Working as ${esc(p.n)}</option>`).join("")}</select>

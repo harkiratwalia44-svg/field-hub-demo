@@ -13,7 +13,7 @@
     o.pairs = list => { const w = W / 2 - 10; list = list.filter(q => q[1]); for (let i = 0; i < list.length; i += 2) { const p = list.slice(i, i + 2); o.F(0, 10.5); const h = Math.max(...p.map(q => o.wrap(q[1], w).length)) * 14 + 16; o.room(h); p.forEach(([k, v], j) => { const x = L + j * (w + 20); o.F(0, 8.5, MUTE).text(s(k), x, o.y); o.F(0, 10.5).text(o.wrap(v, w), x, o.y + 13); }); o.y += h; } };
     o.sig = (p, x, y, k) => { doc.setDrawColor(10, 30, 90).setLineWidth(1).setLineCap("round"); String(p || "").split("M").filter(Boolean).forEach(st => { const q = st.split("L").map(v => v.trim().split(/\s+/).map(Number)); if (q.some(v => v.length !== 2 || v.some(isNaN))) return; for (let i = 1; i < q.length; i++) doc.line(x + q[i - 1][0] * k, y + q[i - 1][1] * k, x + q[i][0] * k, y + q[i][1] * k); }); };
     o.sigs = list => { for (let i = 0; i < list.length; i += 2) { o.room(62); list.slice(i, i + 2).forEach((g, j) => { const x = L + j * (W / 2 + 10); if (g.path) o.sig(g.path, x, o.y - 6, .36); else o.F(0, 10, [190, 74, 10]).text(s(g.why || "Not signed"), x, o.y + 22); doc.setDrawColor(...LINE).setLineWidth(.8).line(x, o.y + 33, x + W / 2 - 10, o.y + 33); o.F(1, 9.5).text(s(g.n), x, o.y + 45); o.F(0, 8, MUTE).text(s([g.role, g.at, g.via].filter(Boolean).join(", ")), x, o.y + 55); }); o.y += 68; } };
-    o.done = () => { const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); o.F(0, 8, MUTE).text("Field Hub", L, H - 24); doc.text(`Page ${i} of ${n}`, R, H - 24, { align: "right" }); } return doc; };
+    o.done = () => { const n = doc.getNumberOfPages(); for (let i = 1; i <= n; i++) { doc.setPage(i); o.F(0, 8, MUTE).text("AllSite", L, H - 24); doc.text(`Page ${i} of ${n}`, R, H - 24, { align: "right" }); } return doc; };
     return o;
   };
   // Two pages, laid out like a paper field level hazard assessment. Long entries run onto another page.
@@ -59,7 +59,7 @@
     room(44); bar(L, y, CW, 14, "Job Completion", { c: 1, z: 10 }); y += 14; cell(L, y, CW, 20, d.close ? `Any incidents?  ${d.close.inc}.   Closed out by ${d.close.n}, ${new Date(d.close.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}.${d.close.inc === "Yes" ? "  See the Incident Report." : ""}` : "Not closed out yet"); y += 20;
     if (d.acts && d.acts.length) { room(34); bar(L, y, CW, 14, "Corrective actions", { c: 1, z: 10 }); y += 14; d.acts.forEach(t => { F(0, 8.5); const h = doc.splitTextToSize(s(t), CW - 8).length * 10.7 + 5; room(h); cell(L, y, CW, h, t, { z: 8.5 }); y += h; }); }
   });
-  const np = doc.getNumberOfPages(); for (let i = 1; i <= np; i++) { doc.setPage(i); F(0, 7, [110, 110, 110]).text("Field Hub", L, H - 20); doc.text(`Page ${i} of ${np}`, R, H - 20, { align: "right" }); }
+  const np = doc.getNumberOfPages(); for (let i = 1; i <= np; i++) { doc.setPage(i); F(0, 7, [110, 110, 110]).text("AllSite", L, H - 20); doc.text(`Page ${i} of ${np}`, R, H - 20, { align: "right" }); }
   return doc;
   };
   window.recordPDF = d => {
